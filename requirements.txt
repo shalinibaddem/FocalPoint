@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+sqlalchemy
+psycopg2-binary
+celery
+redis
+pydantic-settings
+alembic
+httpx
+python-multipart
+rapidocr-onnxruntime
+pymupdf
+Pillow
