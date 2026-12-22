@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from backend.app.config import get_settings
@@ -16,6 +16,17 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
+    columns = {column["name"] for column in inspect(engine).get_columns("claim_jobs")}
+    additions = {
+        "extraction_json": "JSON",
+        "progress_stage": "VARCHAR(64) NOT NULL DEFAULT 'queued'",
+        "progress_percent": "INTEGER NOT NULL DEFAULT 0",
+        "progress_message": "TEXT",
+    }
+    with engine.begin() as connection:
+        for name, sql_type in additions.items():
+            if name not in columns:
+                connection.exec_driver_sql(f"ALTER TABLE claim_jobs ADD COLUMN {name} {sql_type}")
 
 
 def get_db():

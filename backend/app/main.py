@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, HTTPException, Request, status
+from fastapi import FastAPI, HTTPException, status
 
 from backend.app.config import get_settings
 from backend.app.database import SessionLocal, init_db
@@ -52,16 +52,8 @@ def readiness() -> dict:
     return {"status": "ready" if db_ok and storage_ok else "not_ready", "database": db_ok, "storage": storage_ok}
 
 
-def run_claim_job(claim_id: str, policy_number: str, files: list[str]) -> None:
-    """Execute synchronously in-process so deployments work without Redis in step 5."""
-    try:
-        process_claim_job(claim_id, policy_number, files)
-    except Exception:
-        pass
-
-
 @app.post("/api/eval/claims", response_model=EvalSubmitResponse)
-def submit_eval_claim(payload: ClaimDocument, background: BackgroundTasks, request: Request) -> dict:
+def submit_eval_claim(payload: ClaimDocument) -> dict:
     if not settings.eval_hook_enabled:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Evaluation hook disabled")
 
@@ -75,12 +67,30 @@ def submit_eval_claim(payload: ClaimDocument, background: BackgroundTasks, reque
             job.policy_number = payload.policy_number
             job.status = "queued"
             job.result_json = None
+            job.extraction_json = None
             job.error = None
+        job.progress_stage = "queued"
+        job.progress_percent = 0
+        job.progress_message = "Waiting to process"
         db.commit()
     finally:
         db.close()
 
-    background.add_task(run_claim_job, payload.claim_id, payload.policy_number, payload.files)
+    try:
+        process_claim_job.delay(payload.claim_id, payload.policy_number, payload.files)
+    except Exception as exc:
+        db = SessionLocal()
+        try:
+            job = db.query(ClaimJob).filter(ClaimJob.claim_id == payload.claim_id).one()
+            job.status = "failed"
+            job.error = f"Queue dispatch failed: {type(exc).__name__}"
+            job.progress_stage = "queue_failed"
+            job.progress_message = "Unable to enqueue claim for processing"
+            db.commit()
+        finally:
+            db.close()
+        raise HTTPException(status_code=503, detail="Claim processing queue unavailable") from exc
+
     status_url = f"/api/eval/claims/{payload.claim_id}/status"
     return {"status_url": status_url}
 
@@ -91,7 +101,17 @@ def get_claim_status(claim_id: str) -> dict:
         job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one_or_none()
         if job is None:
             raise HTTPException(status_code=404, detail="Claim not found")
-        return {"status": job.status, "result": job.result_json, "error": job.error}
+        return {
+            "status": job.status,
+            "result": job.result_json,
+            "error": job.error,
+            "progress": {
+                "stage": job.progress_stage,
+                "percent": job.progress_percent,
+                "message": job.progress_message,
+            },
+            "extraction": job.extraction_json,
+        }
     finally:
         db.close()
 

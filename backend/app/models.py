@@ -22,6 +22,47 @@ class ExtractedFields(BaseModel):
     total_billed: Decimal | None = None
 
 
+DocumentType = Literal["bill", "discharge", "prescription", "id", "other"]
+
+
+class SourceReference(BaseModel):
+    source_file: str
+    page: int = Field(ge=1)
+    bounding_box: tuple[float, float, float, float] | None = None
+
+
+class PageExtraction(BaseModel):
+    source_file: str
+    page: int = Field(ge=1)
+    document_type: DocumentType = "other"
+    text: str = ""
+
+
+class ExtractedFieldEvidence(BaseModel):
+    field: str
+    value: str | Decimal
+    confidence: float = Field(ge=0, le=1)
+    source: SourceReference
+
+
+class ExtractedLineItem(BaseModel):
+    description: str
+    amount: Decimal
+    source: SourceReference
+
+
+class ExtractionPayload(BaseModel):
+    pages: list[PageExtraction] = Field(default_factory=list)
+    fields: list[ExtractedFieldEvidence] = Field(default_factory=list)
+    line_items: list[ExtractedLineItem] = Field(default_factory=list)
+
+
+class ProcessingProgress(BaseModel):
+    stage: str = "queued"
+    percent: int = Field(default=0, ge=0, le=100)
+    message: str | None = None
+
+
 class ClaimResult(BaseModel):
     decision: Literal["approve", "partial", "reject", "query"]
     payable_amount: Decimal
@@ -33,6 +74,8 @@ class ClaimStatusResponse(BaseModel):
     status: Literal["queued", "processing", "ready", "failed"]
     result: ClaimResult | None = None
     error: str | None = None
+    progress: ProcessingProgress | None = None
+    extraction: ExtractionPayload | None = None
 
 
 class EvalSubmitResponse(BaseModel):

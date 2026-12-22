@@ -14,8 +14,12 @@ class ClaimJob(Base):
     policy_number: Mapped[str] = mapped_column(String(128))
     status: Mapped[str] = mapped_column(String(32), default="queued")
     result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    extraction_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    progress_stage: Mapped[str] = mapped_column(String(64), default="queued")
+    progress_percent: Mapped[int] = mapped_column(Integer, default=0)
+    progress_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

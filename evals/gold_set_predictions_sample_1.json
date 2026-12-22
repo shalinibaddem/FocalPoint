@@ -1,0 +1,109 @@
+{
+  "summary": {
+    "gold_claim_count": 1,
+    "prediction_count": 1,
+    "processing_error_count": 0,
+    "decision_accuracy": 0.0,
+    "decision_correct": 0,
+    "payable_mae": 0.0,
+    "payable_mae_claim_count": 1,
+    "field_metrics": {
+      "patient_name": {
+        "support": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "admission_date": {
+        "support": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "discharge_date": {
+        "support": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "diagnosis": {
+        "support": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "total_billed": {
+        "support": 1,
+        "true_positive": 1,
+        "false_positive": 0,
+        "false_negative": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      }
+    },
+    "unresolved_gold_decision_conflicts": [
+      "CLM001"
+    ]
+  },
+  "per_claim": [
+    {
+      "claim_id": "CLM001",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "partial",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 51300.0,
+        "predicted": 51300.0,
+        "absolute_error": 0.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Geeta Menon",
+          "predicted": "Geeta Menon",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-21",
+          "predicted": "2026-11-21",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-27",
+          "predicted": "2026-11-27",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Dengue fever",
+          "predicted": "Dengue fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 51950,
+          "predicted": "51950.00",
+          "match": true
+        }
+      }
+    }
+  ],
+  "metric_notes": {
+    "field_f1": "Normalized exact-match micro precision/recall/F1 per field; mismatches count as one false positive and one false negative.",
+    "payable_mae": "Mean absolute error in claim currency units over claims with a numeric prediction.",
+    "gold_conflicts": "Flagged only; gold labels are not silently changed. The evaluator brief defines approve as full payment, but CLM001 has a gold payable below its billed total."
+  }
+}
