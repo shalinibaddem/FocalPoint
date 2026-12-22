@@ -71,9 +71,21 @@ Production PostgreSQL, Redis, storage and backups must be located in India-regio
 ```powershell
 & '.\.venv\Scripts\python.exe' scripts\inventory_dataset.py
 & '.\.venv\Scripts\python.exe' scripts\baseline_gold_set.py
+& '.\.venv\Scripts\python.exe' scripts\evaluate_gold_set.py
 & '.\.venv\Scripts\python.exe' scripts\discover_policies.py
 & '.\.venv\Scripts\python.exe' -m pytest -q -p no:cacheprovider
 ```
+
+`evaluate_gold_set.py` runs the current pipeline over the 20 gold claims and writes
+`evals/gold_set_predictions.json` plus a Markdown summary with per-field precision,
+recall and F1, decision accuracy, payable MAE, prediction coverage and per-claim differences.
+The report shows the payable-MAE denominator and explicitly flags missing/error predictions
+so a partial run cannot appear complete. Use
+`--limit 1` for a quick smoke run; limited runs write to explicitly labeled
+`*_sample_1` reports and do not replace the full-set outputs. This is a baseline of the currently implemented
+heuristics, not a production accuracy claim. The report flags (but does not alter)
+the CLM001 gold decision inconsistency: its expected payable is below total billed,
+while the brief defines `approve` as payment in full.
 
 ## Documentation
 

@@ -72,3 +72,48 @@
 ### Day 1 Status
 
 Complete: discovery, baseline, policy mapping, SOAP contract, application scaffold, representative vertical slice and documentation are finished.
+
+## Day 2 — Page-Aware Ingestion, Provenance and Evaluation
+
+### Completed
+
+1. **Extraction contracts and source evidence**
+   - Added typed page/document classification, extracted-field evidence, source references, line items and progress schemas
+   - Preserved the evaluator result fields and allowed processing/decision values
+   - Persisted extraction evidence separately from the required result JSON
+   - Added a backward-compatible startup schema update for existing databases
+
+2. **Page-aware multi-file extraction**
+   - Extracted PDF text per page, with OCR fallback for scanned pages; treated each image as a page
+   - Added heuristic page classification: bill, discharge, prescription, ID or other
+   - Retained page identity when OCR/rendering fails so one bad page does not erase the remaining extraction
+   - Added tests for mixed-category PDFs, images and page-level OCR failures
+
+3. **Field and line-item provenance**
+   - Attached source filename and page to extracted fields and parsed billed line items
+   - Kept evidence in a separate `extraction` status-response field so the nested evaluator `result` remains compatible
+   - Added regression coverage for source pages and line-item amounts
+   - Bounding boxes are represented in the contract but are not yet populated; confidence is currently heuristic, not calibrated
+
+4. **Queued processing, progress and retries**
+   - Replaced API-process background execution with Celery task dispatch
+   - Persisted download/extraction stage, percentage and status message
+   - Added bounded retries with backoff for transient network/database failures; permanent errors reach `failed`
+   - Made stored-document metadata idempotent on retries and registered the worker task for the Compose worker
+   - Added tests for queue dispatch, broker failure, task registration and retry classification
+
+5. **Reproducible gold-set evaluation**
+   - Added `scripts/evaluate_gold_set.py` to run the current pipeline over the 20 gold claims and report per-field precision/recall/F1, decision accuracy, payable MAE and per-claim differences
+   - Generated `evals/gold_set_predictions.json` and `evals/gold_set_predictions.md`; smoke runs write separately labeled sample reports
+   - Full-set run: 20/20 predictions, 0 processing errors, 35% decision accuracy, payable MAE ₹37,633.35
+   - Field F1: patient name 0.4516; admission date 0.8500; discharge date 0.9500; diagnosis 0.1500; total billed 0.8571
+   - The evaluator flags six gold rows where `approve` is paired with payable below total billed; source labels were not silently changed
+
+6. **Validation and known limits**
+   - Full test suite: 18 passed; three framework/dependency deprecation warnings
+   - The measured baseline shows extraction and decision quality remain insufficient for autonomous adjudication; policy rules beyond the existing representative deductions are not yet implemented
+   - Page classification and line-item parsing are heuristic; bounding boxes, calibrated confidence, comprehensive fraud checks and verified rule-engine coverage remain future work
+
+### Day 2 Status
+
+Complete: page-aware multi-file extraction, provenance, durable queue dispatch with retries/progress, and a reproducible 20-claim evaluation report are implemented and tested. The measured metrics are baseline diagnostics, not production performance claims.
