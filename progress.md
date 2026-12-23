@@ -117,3 +117,59 @@ Complete: discovery, baseline, policy mapping, SOAP contract, application scaffo
 ### Day 2 Status
 
 Complete: page-aware multi-file extraction, provenance, durable queue dispatch with retries/progress, and a reproducible 20-claim evaluation report are implemented and tested. The measured metrics are baseline diagnostics, not production performance claims.
+
+## Day 3 — Policy Adjudication and Fraud Signals
+
+### Completed
+
+1. **Deterministic policy adjudication slice**
+   - Added `backend/app/adjudication.py`, loading the discovered policy clauses and rule values from `evals/policy_discovery.json`
+   - Implemented Decimal-based, cited line calculations for listed non-payable items, per-day room limits, proportional reductions on specified associated charges, cataract sub-limits, and plan/age-based co-pay
+   - Kept the documented deduction order and emitted line billed/allowed/deducted/payable amounts, adjustment explanations, policy citations, and source references outside the required nested evaluator result
+   - Worker retrieves plan, age, sum insured and policy start date from SOAP `GetPolicy`; unknown plans and missing rule facts route to `query`
+   - Policy start date alone cannot establish illness onset or continuous coverage; waiting-period cases are flagged for officer verification rather than automatically denied
+
+2. **Fraud and quality signals**
+   - Added exact cross-claim file-hash duplicate detection in the worker
+   - Added impossible date ordering, conservative itemized-total reconciliation, and cross-document name/age mismatch signals with evidence
+   - Avoided total-mismatch alerts when OCR appears incomplete; identity comparisons tolerate short OCR-added name suffixes
+   - Signals are review evidence, not fraud conclusions; near-duplicate visual matching is not implemented
+
+3. **Contracts and tests**
+   - Persisted separate adjudication evidence and added a backward-compatible database column; left the nested evaluator result keys unchanged
+   - Added rule and fraud regression tests, including plan differences, rule order, citations, missing facts, and incomplete OCR handling
+   - Full test suite: 26 passed; three existing framework/dependency deprecation warnings
+   - Full gold-set reevaluation was started after the first passing test run; at handoff it had processed claims 1–15 of 20, and final metrics were not yet available. The Day 2 report remains the last complete measured baseline until this run finishes.
+   - Follow-up run completed: 20/20 extraction predictions, zero processing errors, 35% decision accuracy, and ₹37,633.35 payable MAE. This evaluation does not call SOAP or the policy adjudicator.
+
+### Day 3 Limits and Change Request
+
+- The portal's M7/M7b policy update has not been received. This work encodes only the existing three discovered wordings; no new claim type or co-pay rule is claimed as implemented.
+- Room/proportional deduction and total reconciliation depend on heuristic line extraction and document text. Waiting-period exceptions, illness onset, continuous coverage, policy-year exhaustion and ambiguous exclusions require officer review.
+- SOAP policy lookup must be configured for policy adjudication. With no SOAP credentials, the worker returns `query` with zero payable and records why no policy decision was made.
+- The policy engine is a tested first slice, not validated production-grade adjudication or autonomous fraud detection.
+
+## Next Session Handoff
+
+The original Day 3 handoff items have been addressed except for fraud-label evaluation, full deployment validation, and the M7 request (intentionally excluded per user instruction).
+
+## Day 3/4 Follow-up — Completed
+
+- Added worker integration tests for SOAP policy lookup/selected plan, separate adjudication persistence, unchanged evaluator result keys, missing SOAP configuration and transient SOAP retry state.
+- Added adjudication/fraud regressions for ICU caps and inclusive dates, room proportionality, two-eye cataract limits, missing sum insured, exact duplicate evidence and cautious incomplete-bill handling.
+- Fixed OCR normalizers for dropped CamelCase boundaries and ICD-10 suffixes. Direct CLM002 verification now extracts diagnosis `Pneumonia`; a two-claim smoke evaluation has complete predictions and zero errors.
+- Built `/workbench`: browser queue/detail, source evidence links, stored PDF/photo preview, decision/override form, audit history and metrics API. Original files are served only through authenticated routes constrained to the configured storage root.
+- Protected workbench APIs with a constant-time checked shared bearer key from `WORKBENCH_API_KEY`; this is not per-user identity or role-based authorization.
+- Wired officer-authorized actions to SOAP with a persisted stable request ID, core reference/status, and reconciliation-before-resubmit behavior for ambiguous prior attempts. Without SOAP credentials, action state is persisted as `unavailable`.
+- Kept the exact evaluator `POST /api/eval/claims`, `status_url`, and status/result schema unchanged.
+- Full suite: 43 passed, three existing deprecation warnings. The 20-claim report's last completed full run is still 20/20 predictions, zero errors, 35% decision accuracy and ₹37,633.35 payable MAE; this is extraction-only and not policy-adjudication validation. A newer full refresh was stopped at 11/20 due to slow OCR; the two-claim smoke run is not representative.
+- Updated README, `ARCHITECTURE.md`, `.env.example` with safe placeholders, Docker Compose environment wiring and this progress log.
+
+## Remaining work / deployment dependencies
+
+1. M7/M7b remains intentionally excluded; don't invent the new claim type or co-pay rule.
+2. Fraud precision/recall needs independently labeled fraud examples. Near-duplicate image detection remains unimplemented; exact hash matches are review signals, not findings.
+3. Gold-set decision quality is insufficient for autonomous decisions. Improve diagnosis/name/line-item extraction and validate policy adjudication against policy-grounded cases; current gold evaluator bypasses SOAP context.
+4. Verify SOAP submission and `RequestId` idempotency against the live sandbox, including session expiry and ambiguous timeouts.
+5. Before real-data deployment, configure India-resident infrastructure, TLS and client SSO/identity. The shared API key is only a development/pilot gate; `performed_by` is currently client-supplied.
+6. Clean-checkout install, deployment/incognito workflow, repository/history secret scan and public GitHub visibility remain unverified. These require the user's deployment target, secrets management and GitHub access.

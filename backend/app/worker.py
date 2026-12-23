@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from pathlib import Path
 
@@ -7,11 +8,13 @@ import httpx
 from sqlalchemy.exc import OperationalError
 
 from backend.app.celery_app import celery_app
+from backend.app.adjudication import adjudicate_claim
 from backend.app.database import SessionLocal
 from backend.app.db_models import ClaimJob, StoredDocument
 from backend.app.storage import SecureFileStorage
 from backend.app.config import get_settings
 from backend.app.extraction import extract_from_paths
+from backend.integrations.soap_adapter import SoapAdapter, SoapCoreError
 
 
 def _set_progress(job: ClaimJob, stage: str, percent: int, message: str) -> None:
@@ -21,6 +24,8 @@ def _set_progress(job: ClaimJob, stage: str, percent: int, message: str) -> None
 
 
 def _is_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, SoapCoreError):
+        return True
     if isinstance(exc, (httpx.TimeoutException, httpx.TransportError, OperationalError, TimeoutError, ConnectionError)):
         return True
     return isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500
@@ -29,7 +34,6 @@ def _is_transient_error(exc: Exception) -> bool:
 @celery_app.task(bind=True, max_retries=3)
 def process_claim_job(self, claim_id: str, policy_number: str, files: list[str]) -> dict:
     """Persist claim files, OCR/render documents, extract fields and persist the result."""
-    del policy_number
     db = SessionLocal()
     storage = SecureFileStorage(get_settings().storage_root)
     try:
@@ -37,13 +41,25 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         job.status = "processing"
         job.retry_count = self.request.retries + 1
         job.error = None
+        job.adjudication_json = None
         _set_progress(job, "downloading", 5, "Preparing to store claim documents")
         db.commit()
 
         stored_paths: list[Path] = []
+        duplicate_files: list[dict] = []
         for index, source_url in enumerate(files):
             path, digest, byte_size = storage.store_url(claim_id, source_url)
             stored_paths.append(path)
+            prior_document = db.query(StoredDocument).filter(
+                StoredDocument.sha256 == digest,
+                StoredDocument.claim_id != claim_id,
+            ).first()
+            if prior_document is not None:
+                duplicate_files.append({
+                    "source_file": path.name,
+                    "matching_claim_id": prior_document.claim_id,
+                    "sha256": digest,
+                })
             existing_document = db.query(StoredDocument).filter(
                 StoredDocument.claim_id == claim_id,
                 StoredDocument.sha256 == digest,
@@ -63,7 +79,7 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         _set_progress(job, "extracting", 60, "Classifying pages and extracting claim fields")
         db.commit()
 
-        result = extract_from_paths(stored_paths) if stored_paths else {
+        result = extract_from_paths(stored_paths, duplicate_files=duplicate_files) if stored_paths else {
             "decision": "query",
             "payable_amount": Decimal("0"),
             "fields": {
@@ -74,12 +90,43 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
                 "total_billed": None,
             },
             "fraud_flags": [],
+            "fraud_evidence": [],
             "extraction": {"pages": [], "fields": [], "line_items": []},
         }
         extraction = result.pop("extraction", {"pages": [], "fields": [], "line_items": []})
+        fraud_evidence = result.pop("fraud_evidence", [])
+        page_texts = result.pop("_page_texts", [])
+        settings = get_settings()
+        if settings.soap_username and settings.soap_password:
+            adapter = SoapAdapter(
+                endpoint=settings.soap_endpoint,
+                username=settings.soap_username,
+                password=settings.soap_password,
+            )
+            policy_context = adapter.get_policy(policy_number)
+            adjudication = adjudicate_claim(
+                policy_context=policy_context,
+                fields=result["fields"],
+                line_items=extraction["line_items"],
+                page_texts=page_texts,
+            )
+            adjudication["fraud_evidence"] = fraud_evidence
+            result["decision"] = adjudication["decision"]
+            result["payable_amount"] = adjudication["payable_amount"]
+        else:
+            adjudication = {
+                "status": "unavailable",
+                "policy_id": None,
+                "review_reasons": ["SOAP policy lookup is not configured; no policy decision was made"],
+                "line_items": [],
+                "fraud_evidence": fraud_evidence,
+            }
+            result["decision"] = "query"
+            result["payable_amount"] = Decimal("0.00")
         job.status = "ready"
-        job.result_json = result
-        job.extraction_json = extraction
+        job.result_json = json.loads(json.dumps(result, default=str))
+        job.extraction_json = json.loads(json.dumps(extraction, default=str))
+        job.adjudication_json = json.loads(json.dumps(adjudication, default=str))
         job.error = None
         job.progress_stage = "complete"
         job.progress_percent = 100

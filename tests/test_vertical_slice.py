@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import fitz
 
-from backend.app.extraction import extract_document_pages, extract_from_paths
+from backend.app.extraction import extract_document_pages, extract_from_paths, extract_claim_fields
 
 
 def test_clm001_representative_extraction() -> None:
@@ -99,3 +99,10 @@ def test_extracted_values_and_line_items_include_source_pages(tmp_path) -> None:
         ("Medicines", "1250.00", 2),
     ]
     assert all(page["text"] == "" for page in extraction["pages"])
+
+
+def test_claim_fields_normalize_ocr_name_spacing_and_icd_suffix() -> None:
+    fields = extract_claim_fields(["Patient: LalithaBhatt\nDiagnosis: Typhoid fever (A01 0)"])
+
+    assert fields["patient_name"] == "Lalitha Bhatt"
+    assert fields["diagnosis"] == "Typhoid fever"

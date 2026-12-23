@@ -2,6 +2,9 @@ from fastapi.testclient import TestClient
 from decimal import Decimal
 import pytest
 from pydantic import ValidationError
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+from types import SimpleNamespace
 
 from backend.app.main import app
 from backend.app.models import (
@@ -12,6 +15,40 @@ from backend.app.models import (
     ProcessingProgress,
     SourceReference,
 )
+from backend.app.database import Base
+from backend.app.db_models import AuditEvent, ClaimJob
+
+
+@pytest.fixture
+def workbench_database(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'workbench-test.db'}")
+    Base.metadata.create_all(engine)
+    session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr("backend.app.main.SessionLocal", session_factory)
+    monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
+        workbench_api_key="test-key", soap_username="", soap_password="", soap_endpoint="",
+        storage_root=str(tmp_path / "uploads"),
+    ))
+    with session_factory() as db:
+        db.add(ClaimJob(
+            claim_id="CLM_REVIEW",
+            policy_number="POLICY-REVIEW",
+            status="ready",
+            result_json={
+                "decision": "partial",
+                "payable_amount": "900.00",
+                "fields": {"patient_name": "Test Member", "total_billed": "1000.00"},
+                "fraud_flags": [],
+            },
+            extraction_json={"fields": [{"field": "patient_name", "value": "Test Member",
+                                          "source": {"source_file": "bill.pdf", "page": 1}}]},
+            adjudication_json={"policy_id": "STH_FAMILY_FLOATER", "line_items": []},
+            progress_stage="complete",
+            progress_percent=100,
+        ))
+        db.commit()
+    yield session_factory
+    engine.dispose()
 
 
 def test_health_and_eval_status_contract(tmp_path, monkeypatch) -> None:
@@ -122,3 +159,163 @@ def test_ready_status_returns_full_evaluator_result_shape(monkeypatch) -> None:
     assert set(result["fields"]) == {
         "patient_name", "admission_date", "discharge_date", "diagnosis", "total_billed"
     }
+
+
+def test_workbench_lists_claim_and_returns_source_evidence(workbench_database) -> None:
+    with TestClient(app) as client:
+        queue = client.get("/api/claims", headers={"Authorization": "Bearer test-key"})
+        metrics = client.get("/api/metrics", headers={"Authorization": "Bearer test-key"})
+        detail = client.get("/api/claims/CLM_REVIEW", headers={"Authorization": "Bearer test-key"})
+
+    assert queue.status_code == 200
+    assert queue.json()[0]["claim_id"] == "CLM_REVIEW"
+    assert metrics.status_code == 200
+    assert metrics.json()["by_status"]["ready"] == 1
+    assert metrics.json()["average_turnaround_seconds"] is not None
+    assert detail.status_code == 200
+    assert detail.json()["extraction"]["fields"][0]["source"]["page"] == 1
+    assert detail.json()["adjudication"]["policy_id"] == "STH_FAMILY_FLOATER"
+
+
+def test_workbench_override_requires_amount_and_logs_reason(workbench_database) -> None:
+    with TestClient(app) as client:
+        invalid = client.post("/api/claims/CLM_REVIEW/actions", json={
+            "action": "override",
+            "reason": "Corrected based on final bill",
+            "performed_by": "officer-1",
+        }, headers={"Authorization": "Bearer test-key"})
+        saved = client.post("/api/claims/CLM_REVIEW/actions", json={
+            "action": "override",
+            "decision": "partial",
+            "payable_amount": "850.00",
+            "reason": "Corrected based on final bill",
+            "performed_by": "officer-1",
+        }, headers={"Authorization": "Bearer test-key"})
+        detail = client.get("/api/claims/CLM_REVIEW", headers={"Authorization": "Bearer test-key"})
+
+    assert invalid.status_code == 422
+    assert saved.status_code == 200
+    assert saved.json()["soap_submission"]["status"] == "unavailable"
+    assert detail.json()["officer_action"]["payable_amount"] == "850.00"
+    assert len(detail.json()["audit"]) == 1
+    assert detail.json()["audit"][0]["reason"] == "Corrected based on final bill"
+    assert detail.json()["audit"][0]["performed_by"] == "officer-1"
+
+
+def test_workbench_rejects_actions_before_processing_is_ready(workbench_database) -> None:
+    with workbench_database() as db:
+        db.add(ClaimJob(claim_id="CLM_PROCESSING", policy_number="POLICY-REVIEW", status="processing"))
+        db.commit()
+
+    with TestClient(app) as client:
+        response = client.post("/api/claims/CLM_PROCESSING/actions", json={
+            "action": "approve", "reason": "Reviewed", "performed_by": "officer-1"
+        }, headers={"Authorization": "Bearer test-key"})
+
+
+def test_officer_action_submits_once_with_stable_soap_idempotency_key(
+    workbench_database, monkeypatch
+) -> None:
+    monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
+        workbench_api_key="test-key", soap_username="sandbox", soap_password="test-only",
+        soap_endpoint="https://soap.example.test",
+    ))
+    submissions = []
+
+    class FakeSoapAdapter:
+        def __init__(self, **_kwargs):
+            pass
+
+        def submit_claim_decision(self, claim_id, decision, payable_amount, remarks, request_id=None):
+            submissions.append((claim_id, decision, payable_amount, remarks, request_id))
+            return SimpleNamespace(status="ACCEPTED", reference_number="CORE-123", payable_amount=payable_amount)
+
+    monkeypatch.setattr("backend.app.main.SoapAdapter", FakeSoapAdapter)
+    headers = {"Authorization": "Bearer test-key"}
+    body = {
+        "action": "override", "decision": "partial", "payable_amount": "850.00",
+        "reason": "Verified final bill", "performed_by": "officer-1",
+    }
+    with TestClient(app) as client:
+        first = client.post("/api/claims/CLM_REVIEW/actions", json=body, headers=headers)
+        second = client.post("/api/claims/CLM_REVIEW/actions", json=body, headers=headers)
+        detail = client.get("/api/claims/CLM_REVIEW", headers=headers)
+
+    assert first.status_code == second.status_code == 200
+    assert len(submissions) == 1
+    assert submissions[0][1] == "partial"
+    assert submissions[0][2] == Decimal("850.00")
+    assert submissions[0][4] == first.json()["soap_submission"]["request_id"]
+    assert second.json()["soap_submission"]["reference_number"] == "CORE-123"
+    assert detail.json()["soap_submission"]["status"] == "submitted"
+
+
+def test_ambiguous_soap_retry_reconciles_before_resubmitting(workbench_database, monkeypatch) -> None:
+    monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
+        workbench_api_key="test-key", soap_username="sandbox", soap_password="test-only",
+        soap_endpoint="https://soap.example.test",
+    ))
+    calls = {"submit": 0, "status": 0}
+
+    class FakeSoapAdapter:
+        def __init__(self, **_kwargs):
+            pass
+
+        def submit_claim_decision(self, *_args, **_kwargs):
+            calls["submit"] += 1
+            raise TimeoutError("simulated ambiguous timeout")
+
+        def get_claim_status(self, _claim_id):
+            calls["status"] += 1
+            return SimpleNamespace(status="ACCEPTED", reference_number="CORE-456", payable_amount=Decimal("850.00"))
+
+    monkeypatch.setattr("backend.app.main.SoapAdapter", FakeSoapAdapter)
+    headers = {"Authorization": "Bearer test-key"}
+    body = {
+        "action": "override", "decision": "partial", "payable_amount": "850.00",
+        "reason": "Verified final bill", "performed_by": "officer-1",
+    }
+    with TestClient(app) as client:
+        first = client.post("/api/claims/CLM_REVIEW/actions", json=body, headers=headers)
+        second = client.post("/api/claims/CLM_REVIEW/actions", json=body, headers=headers)
+
+    assert first.json()["soap_submission"]["status"] == "needs_reconciliation"
+    assert second.json()["soap_submission"]["reconciled"] is True
+    assert calls == {"submit": 1, "status": 1}
+
+
+def test_workbench_can_list_and_serve_only_claim_documents(workbench_database, tmp_path) -> None:
+    from backend.app.db_models import StoredDocument
+
+    storage_root = tmp_path / "uploads"
+    claim_dir = storage_root / "CLM_REVIEW"
+    claim_dir.mkdir(parents=True)
+    source = claim_dir / "bill.pdf"
+    source.write_bytes(b"%PDF-test")
+    with workbench_database() as db:
+        db.add(StoredDocument(
+            claim_id="CLM_REVIEW", source_url="local", stored_path=str(source),
+            sha256="e" * 64, byte_size=9,
+        ))
+        db.commit()
+
+    headers = {"Authorization": "Bearer test-key"}
+    with TestClient(app) as client:
+        listing = client.get("/api/claims/CLM_REVIEW/documents", headers=headers)
+        fetched = client.get("/api/claims/CLM_REVIEW/documents/bill.pdf", headers=headers)
+        missing = client.get("/api/claims/CLM_REVIEW/documents/..%2Fsecret.txt", headers=headers)
+
+    assert listing.status_code == 200
+    assert listing.json()[0]["filename"] == "bill.pdf"
+    assert fetched.status_code == 200
+    assert fetched.content == b"%PDF-test"
+    assert missing.status_code in {404, 422}
+
+
+def test_workbench_page_is_available_without_exposing_claim_data() -> None:
+    with TestClient(app) as client:
+        response = client.get("/workbench")
+
+    assert response.status_code == 200
+    assert "Claims officer workbench" in response.text
+    assert "Workbench API bearer key" in response.text

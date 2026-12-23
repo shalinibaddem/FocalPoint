@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+from datetime import date
+from difflib import SequenceMatcher
 from decimal import Decimal
 from pathlib import Path
 
@@ -98,6 +100,8 @@ def extract_claim_fields(document_texts: list[str]) -> dict:
 
     name_match = re.search(r"(?:Patient|Member|Name):\s*([^|\n]+)", text, re.I)
     patient_name = re.sub(r"\s+", " ", name_match.group(1).strip()) if name_match else None
+    if patient_name:
+        patient_name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", patient_name)
 
     admitted_match = re.search(r"(?:Admitted|Date of admission|Admission date)[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2})", text, re.I)
     discharged_match = re.search(r"(?:Discharged|Date of discharge|Discharge date)[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2})", text, re.I)
@@ -105,7 +109,7 @@ def extract_claim_fields(document_texts: list[str]) -> dict:
     diagnosis_match = re.search(r"Diagnosis:\s*(?:\|\s*)?([^|\n]+)", text, re.I)
     diagnosis = None
     if diagnosis_match:
-        diagnosis = re.sub(r"\s*\([A-Z][0-9]+\)\s*$", "", diagnosis_match.group(1).strip())
+        diagnosis = re.sub(r"\s*\([A-Z]\s*\d{2,3}(?:\s*\.?\s*\d{1,2})?\)\s*$", "", diagnosis_match.group(1).strip())
         diagnosis = diagnosis.replace(".", " ").replace("  ", " ").strip()
 
     total_billed = None
@@ -185,18 +189,100 @@ def _build_extraction_payload(pages: list[PageExtraction], fields: dict) -> dict
     return payload.model_dump(mode="json")
 
 
-def extract_from_paths(paths: list[Path]) -> dict:
+def _identity_values(pages: list[PageExtraction]) -> tuple[list[tuple[str, PageExtraction]], list[tuple[int, PageExtraction]]]:
+    names: list[tuple[str, PageExtraction]] = []
+    ages: list[tuple[int, PageExtraction]] = []
+    for page in pages:
+        for match in re.finditer(r"\b(?:patient|member|insured|name)\s*[:|]\s*([A-Za-z][A-Za-z .'-]{2,60})", page.text, re.I):
+            name = re.sub(r"\s+", " ", match.group(1)).strip(" .:-")
+            if name and len(name.split()) >= 2:
+                names.append((name, page))
+        for match in re.finditer(r"\b(?:age|age of patient)\s*[:|]\s*(\d{1,3})\s*(?:years?|yrs?)?\b", page.text, re.I):
+            age = int(match.group(1))
+            if 0 < age <= 120:
+                ages.append((age, page))
+    return names, ages
+
+
+def _fraud_signals(
+    pages: list[PageExtraction],
+    fields: dict,
+    line_items: list[dict],
+    duplicate_files: list[dict] | None = None,
+) -> tuple[list[str], list[dict]]:
+    flags: list[str] = []
+    evidence: list[dict] = []
+    admission_raw = fields.get("admission_date")
+    discharge_raw = fields.get("discharge_date")
+    try:
+        if admission_raw and discharge_raw and date.fromisoformat(discharge_raw) < date.fromisoformat(admission_raw):
+            flags.append("impossible_dates")
+            evidence.append({"flag": "impossible_dates", "admission_date": admission_raw, "discharge_date": discharge_raw})
+    except ValueError:
+        pass
+
+    for duplicate in duplicate_files or []:
+        flags.append("duplicate_bill")
+        evidence.append({"flag": "duplicate_bill", **duplicate})
+
+    text = "\n".join(page.text for page in pages).lower()
+    # Do not treat partial OCR line capture as a mismatch. Only reconcile bills that
+    # explicitly label their itemization as complete, or when extracted lines exceed total.
+    complete_itemization = bool(re.search(r"\b(itemi[sz]ed bill|all bill items|line items total)\b", text))
+    total = fields.get("total_billed")
+    def item_value(item: object, key: str) -> object:
+        return item.get(key) if isinstance(item, dict) else getattr(item, key)
+
+    line_sum = sum((Decimal(str(item_value(item, "amount"))) for item in line_items), Decimal("0"))
+    if total is not None and line_items:
+        difference = abs(Decimal(str(total)) - line_sum)
+        tolerance = max(Decimal("1.00"), Decimal(str(total)) * Decimal("0.01"))
+        if (complete_itemization or line_sum > Decimal(str(total))) and difference > tolerance:
+            flags.append("total_mismatch")
+            evidence.append({
+                "flag": "total_mismatch",
+                "reported_total": str(total),
+                "extracted_line_sum": str(line_sum),
+                "difference": str(difference),
+                "source_pages": sorted({
+                    int(item_value(item_value(item, "source"), "page")) for item in line_items
+                }),
+            })
+
+    names, ages = _identity_values(pages)
+    distinct_names: list[tuple[str, PageExtraction]] = []
+    for name, page in names:
+        normalized = " ".join(name.casefold().split())
+        def same_name(prior: str) -> bool:
+            prior_normalized = " ".join(prior.casefold().split())
+            return (
+                normalized == prior_normalized
+                or normalized.startswith(prior_normalized + " ")
+                or prior_normalized.startswith(normalized + " ")
+                or SequenceMatcher(None, normalized, prior_normalized).ratio() >= 0.8
+            )
+        if not any(same_name(prior) for prior, _ in distinct_names):
+            distinct_names.append((name, page))
+    distinct_ages = sorted({age for age, _ in ages})
+    if len(distinct_names) > 1 or len(distinct_ages) > 1:
+        flags.append("name_age_mismatch")
+        evidence.append({
+            "flag": "name_age_mismatch",
+            "names": [{"value": name, "source_file": page.source_file, "page": page.page} for name, page in distinct_names],
+            "ages": [{"value": age, "source_file": page.source_file, "page": page.page}
+                     for age, page in ages if age in distinct_ages],
+        })
+    return list(dict.fromkeys(flags)), evidence
+
+
+def extract_from_paths(paths: list[Path], duplicate_files: list[dict] | None = None) -> dict:
     page_records = [page for path in paths for page in extract_document_pages(path)]
     texts = [page.text for page in page_records]
     fields = extract_claim_fields(texts)
 
-    fraud_flags: list[str] = []
-    if fields["admission_date"] and fields["discharge_date"]:
-        try:
-            if fields["discharge_date"] < fields["admission_date"]:
-                fraud_flags.append("impossible_dates")
-        except TypeError:
-            pass
+    extraction = _build_extraction_payload(page_records, fields)
+    line_items = extraction["line_items"]
+    fraud_flags, fraud_evidence = _fraud_signals(page_records, fields, line_items, duplicate_files)
 
     # Initial Step 6 rule check: apply only explicitly identifiable 5.1 non-payable items.
     combined = "\n".join(texts).lower()
@@ -225,5 +311,7 @@ def extract_from_paths(paths: list[Path]) -> dict:
         "payable_amount": payable,
         "fields": fields,
         "fraud_flags": fraud_flags,
-        "extraction": _build_extraction_payload(page_records, fields),
+        "fraud_evidence": fraud_evidence,
+        "_page_texts": texts,
+        "extraction": extraction,
     }
