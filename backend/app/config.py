@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     soap_endpoint: str = "http://d1zpa9eaxy19y4.cloudfront.net/core"
     soap_username: str = ""
     soap_password: str = ""
+    workbench_api_key: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

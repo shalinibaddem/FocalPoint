@@ -41,6 +41,16 @@ class SequenceOpener:
         return SoapResponse(self.responses[index])
 
 
+class RecordingSequenceOpener(SequenceOpener):
+    def __init__(self, responses: list[bytes]) -> None:
+        super().__init__(responses)
+        self.request_bodies: list[bytes] = []
+
+    def __call__(self, request: object, timeout: float) -> SoapResponse:
+        self.request_bodies.append(request.data)
+        return super().__call__(request, timeout)
+
+
 def test_login_and_get_policy() -> None:
     opener = SequenceOpener([LOGIN_XML, POLICY_XML])
     adapter = SoapAdapter(
@@ -84,3 +94,20 @@ def test_invalid_decision_is_rejected_before_submission() -> None:
         return
 
     raise AssertionError("invalid decision was accepted")
+
+
+def test_submission_session_renewal_reuses_stable_request_id() -> None:
+    accepted_xml = b'''<soap:Envelope xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/" xmlns:core="http://starrhealth.example/core/v1"><soap:Body><core:SubmitClaimDecisionResponse><core:Status>ACCEPTED</core:Status><core:ReferenceNumber>CORE-1</core:ReferenceNumber><core:PayableAmount>500.00</core:PayableAmount></core:SubmitClaimDecisionResponse></soap:Body></soap:Envelope>'''
+    opener = RecordingSequenceOpener([SESSION_EXPIRED_XML, LOGIN_XML, accepted_xml])
+    adapter = SoapAdapter("https://example.test/core", "sandbox", "test", opener=opener)
+    adapter.session_token = "expired-token"
+
+    receipt = adapter.submit_claim_decision(
+        "CLM001", "partial", Decimal("500"), "Officer approved amount", request_id="stable-request-1"
+    )
+
+    assert receipt.status == "ACCEPTED"
+    assert receipt.reference_number == "CORE-1"
+    submit_bodies = [body for body in opener.request_bodies if b"SubmitClaimDecision" in body]
+    assert len(submit_bodies) == 2
+    assert all(b"stable-request-1" in body for body in submit_bodies)

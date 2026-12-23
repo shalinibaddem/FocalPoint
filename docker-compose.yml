@@ -5,9 +5,13 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql+psycopg2://starr:starr@postgres:5432/starr
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-starr}:${POSTGRES_PASSWORD:-replace-me}@postgres:5432/starr
       REDIS_URL: redis://redis:6379/0
       STORAGE_ROOT: /data/uploads
+      WORKBENCH_API_KEY: ${WORKBENCH_API_KEY:-}
+      SOAP_ENDPOINT: ${SOAP_ENDPOINT:-https://soap.example.invalid/core}
+      SOAP_USERNAME: ${SOAP_USERNAME:-}
+      SOAP_PASSWORD: ${SOAP_PASSWORD:-}
     volumes:
       - claim-data:/data
     depends_on:
@@ -18,9 +22,12 @@ services:
     build: .
     command: celery -A backend.app.celery_app.celery_app worker --loglevel=info
     environment:
-      DATABASE_URL: postgresql+psycopg2://starr:starr@postgres:5432/starr
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-starr}:${POSTGRES_PASSWORD:-replace-me}@postgres:5432/starr
       REDIS_URL: redis://redis:6379/0
       STORAGE_ROOT: /data/uploads
+      SOAP_ENDPOINT: ${SOAP_ENDPOINT:-https://soap.example.invalid/core}
+      SOAP_USERNAME: ${SOAP_USERNAME:-}
+      SOAP_PASSWORD: ${SOAP_PASSWORD:-}
     volumes:
       - claim-data:/data
     depends_on:
@@ -30,8 +37,8 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: starr
-      POSTGRES_PASSWORD: starr
+      POSTGRES_USER: ${POSTGRES_USER:-starr}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-replace-me}
       POSTGRES_DB: starr
     volumes:
       - postgres-data:/var/lib/postgresql/data

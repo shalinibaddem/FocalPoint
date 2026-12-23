@@ -1,6 +1,6 @@
 # Starr Health Claims Copilot
 
-Day 1 implementation for the Starr Health claims ingestion, discovery and API foundation.
+Claims ingestion and adjudication prototype for the Starr Health assignment. See the feature-status table for scope and known limitations.
 
 ## Workspace Overview
 
@@ -23,6 +23,7 @@ Day 1 implementation for the Starr Health claims ingestion, discovery and API fo
 ## Setup
 
 ```powershell
+py -3.11 -m venv .venv
 & '.\.venv\Scripts\python.exe' -m pip install -r requirements.txt
 Copy-Item .env.example .env
 & '.\.venv\Scripts\python.exe' -m uvicorn backend.app.main:app --reload --host 0.0.0.0 --port 8000
@@ -90,9 +91,49 @@ while the brief defines `approve` as payment in full.
 ## Documentation
 
 - `docs/discovery.md`
-- `docs/architecture.md`
+- `ARCHITECTURE.md`
 - `docs/data-residency.md`
 - `docs/soap_discovery.md`
 - `docs/vertical_slice.md`
 - `docs/rollout.md`
 - `docs/day1_deliverable.md`
+
+## Current feature status
+
+| Area | Status |
+|---|---|
+| Async upload/evaluator hook, durable progress and retries | Working; exact evaluator status/result response contract preserved |
+| Page-aware PDF/image extraction and page references | Partial; heuristic classification, source pages present, bounding boxes not populated |
+| Deterministic policy rules and clause citations | Partial; discovered-rule slice only, uncertain cases route to `query` |
+| Duplicate/date/total/identity quality signals | Partial; exact hashes and conservative text checks, no near-duplicate image detection |
+| Officer workbench | Partial; browser queue/detail, source document preview, shared bearer-key API protection, and audit events. No SSO or per-user authorization |
+| SOAP | Partial; policy lookup and officer decision submission with stable request IDs and status reconciliation; production core idempotency still needs verification |
+| M7/M7b change request | Not implemented; exact portal requirements and examples have not been supplied |
+| India residency | Deployment requirement documented; local SQLite/filesystem are for development only |
+
+## Environment configuration
+
+Copy `.env.example` to `.env` for local development and replace placeholders using environment-specific secrets. Settings include `APP_NAME`, `EVAL_HOOK_ENABLED`, `DATABASE_URL`, `REDIS_URL`, `STORAGE_ROOT`, `SOAP_ENDPOINT`, `SOAP_USERNAME`, `SOAP_PASSWORD`, and `WORKBENCH_API_KEY`. A long random `WORKBENCH_API_KEY` is required before workbench API use; never commit `.env` or live credentials. The example contains placeholders only.
+
+## Officer workbench
+
+- Open `/workbench` after starting the API. Enter the configured bearer key to load the queue and review claims.
+- `GET /api/claims` lists recent claims; `GET /api/claims/{claim_id}` returns extraction evidence, adjudication, core status and audit history.
+- `GET /api/metrics` reports total claims, status counts and average observed turnaround.
+- `GET /api/claims/{claim_id}/documents` and `/documents/{filename}` expose stored inputs only with the bearer key. The browser supports PDF page navigation and photo preview; exact OCR bounding-box highlights are not implemented.
+- `POST /api/claims/{claim_id}/actions` records approve/reject/query/override with a mandatory reason and actor. Overrides require decision and amount. Authorized actions are submitted to SOAP when credentials are configured; ambiguous failures stay `needs_reconciliation` and a repeated action checks core status before resubmission.
+
+The shared bearer key is not per-user identity or role-based authorization; `performed_by` is currently supplied by the client. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
+
+## Test and evaluation status
+
+Run all tests with the command in Setup/Reproduce Discovery. The latest measured 20-claim extraction baseline is in `evals/gold_set_predictions.md`: 20/20 predictions, zero processing errors, 35% decision accuracy, payable MAE ₹37,633.35. This evaluator runs extraction without live SOAP policy context and is not validation of the policy adjudicator. These numbers are diagnostic and not production performance claims.
+
+## AI usage log
+
+- AI coding assistance was used to inspect the repository, implement workbench/API changes, draft regression tests, and update architecture and setup documentation.
+- Verification performed: targeted API tests cover bearer auth, document access, audit logging, idempotent submission and ambiguous-timeout reconciliation; the full test suite passed **43 tests** with three existing deprecation warnings. A real sandbox/deployment and clean-checkout smoke test remain required.
+
+## Metrics
+
+- `GET /api/metrics` reports total claims, status counts, and observed average turnaround.

@@ -19,6 +19,9 @@ def init_db() -> None:
     columns = {column["name"] for column in inspect(engine).get_columns("claim_jobs")}
     additions = {
         "extraction_json": "JSON",
+        "adjudication_json": "JSON",
+        "officer_action_json": "JSON",
+        "soap_submission_json": "JSON",
         "progress_stage": "VARCHAR(64) NOT NULL DEFAULT 'queued'",
         "progress_percent": "INTEGER NOT NULL DEFAULT 0",
         "progress_message": "TEXT",

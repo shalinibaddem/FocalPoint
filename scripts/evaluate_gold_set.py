@@ -141,6 +141,7 @@ def evaluate(gold_rows: list[dict], predictions: dict[str, dict], errors: dict[s
         },
         "per_claim": per_claim,
         "metric_notes": {
+            "evaluation_scope": "This evaluator invokes extract_from_paths directly; it does not fetch SOAP policy context or run backend.app.adjudication.adjudicate_claim.",
             "field_f1": "Normalized exact-match micro precision/recall/F1 per field; mismatches count as one false positive and one false negative.",
             "payable_mae": "Mean absolute error in claim currency units over claims with a numeric prediction.",
             "gold_conflicts": "Flagged only; gold labels are not silently changed. The evaluator brief defines approve as full payment, but CLM001 has a gold payable below its billed total.",
@@ -189,7 +190,7 @@ def write_reports(report: dict, json_path: Path, markdown_path: Path) -> None:
     lines = [
         "# Gold-Set Prediction Evaluation",
         "",
-        "This is a measured baseline from the current extraction/adjudication pipeline, not a claim of production accuracy.",
+        "This is a measured extraction-only baseline. The script calls `extract_from_paths` directly and does not use SOAP policy context or validate policy adjudication.",
         "",
         "## Summary",
         "",
@@ -227,7 +228,7 @@ def write_reports(report: dict, json_path: Path, markdown_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run extraction/adjudication predictions against the 20-claim gold set.")
+    parser = argparse.ArgumentParser(description="Run extraction-only predictions against the 20-claim gold set; SOAP policy context is not used.")
     parser.add_argument("--limit", type=int, help="Evaluate only the first N gold claims (smoke testing).")
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--markdown-out", type=Path)

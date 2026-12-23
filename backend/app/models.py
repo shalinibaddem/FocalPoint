@@ -76,6 +76,7 @@ class ClaimStatusResponse(BaseModel):
     error: str | None = None
     progress: ProcessingProgress | None = None
     extraction: ExtractionPayload | None = None
+    adjudication: dict | None = None
 
 
 class EvalSubmitResponse(BaseModel):
@@ -100,3 +101,11 @@ class ClaimRecord(BaseModel):
     status: str
     result_json: dict | None = None
     error: str | None = None
+
+
+class OfficerActionRequest(BaseModel):
+    action: Literal["approve", "reject", "query", "override"]
+    decision: Literal["approve", "partial", "reject", "query"] | None = None
+    payable_amount: Decimal | None = Field(default=None, ge=0)
+    reason: str = Field(min_length=3, max_length=2000)
+    performed_by: str = Field(min_length=1, max_length=128)
