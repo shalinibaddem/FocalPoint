@@ -173,3 +173,36 @@ The original Day 3 handoff items have been addressed except for fraud-label eval
 4. Verify SOAP submission and `RequestId` idempotency against the live sandbox, including session expiry and ambiguous timeouts.
 5. Before real-data deployment, configure India-resident infrastructure, TLS and client SSO/identity. The shared API key is only a development/pilot gate; `performed_by` is currently client-supplied.
 6. Clean-checkout install, deployment/incognito workflow, repository/history secret scan and public GitHub visibility remain unverified. These require the user's deployment target, secrets management and GitHub access.
+
+## Day 4 — Validation and Pilot Readiness
+
+### Completed
+
+1. **Officer workflow and API regression validation**
+   - Ran the complete local test suite: 43 passed, with three existing framework/dependency deprecation warnings.
+   - Coverage includes workbench auth, claim listing/detail, stored document access, required override reasons, audit history, stable SOAP request IDs, duplicate-submit prevention, and reconciliation after an ambiguous timeout.
+   - Confirmed evaluator API contract coverage remains in the suite; no contract changes were made.
+   - Docker Compose configuration validates. Docker Desktop's Linux daemon is not running, so a Compose stack and browser-level workflow could not be started in this environment.
+
+2. **SOAP integration readiness**
+   - Offline adapter tests cover expired-session renewal and reuse of the same request ID after session refresh; workbench tests cover a single submission and reconciliation before resubmission.
+   - `SOAP_ENDPOINT`, `SOAP_USERNAME`, and `SOAP_PASSWORD` are not configured in the current environment. Live sandbox submission, session expiry and core reconciliation therefore remain unverified.
+
+3. **Complete gold-set evaluation**
+   - Ran `scripts/evaluate_gold_set.py` over all 20 gold claims into the separate Day 4 reports, preserving the pre-existing edited reports.
+   - Results: 20/20 predictions, 100% coverage, zero processing errors, 35% decision accuracy (7/20), and payable MAE ₹37,633.35.
+   - Field F1: patient name 0.5161; admission date 0.8500; discharge date 0.9500; diagnosis 0.6500; total billed 0.8571.
+   - Highest-impact extraction follow-up is patient-name recall (12 misses and 3 false positives), followed by diagnosis normalization (7 mismatches). Total-billed extraction has 5 misses. These extraction-only metrics do not validate SOAP-backed adjudication.
+   - Six gold rows still pair `approve` with payable below billed total; they remain flagged and unchanged.
+
+4. **Security and deployment review**
+   - No `.env` file is present. `.env.example` has placeholder-only database, SOAP and workbench values; Docker Compose syntax validation passed.
+   - Scanned tracked/untracked non-ignored working files and reachable Git history diffs for private-key blocks, common access-token formats and password assignments. No credential candidates were found; password-pattern hits were placeholders, variable names or code references.
+   - The GitHub origin is configured, but public visibility was not verified. No India-region deployment target, client TLS/SSO, secrets manager or backup/retention environment is available here, so deployment and incognito checks remain open.
+
+### Day 4 Artifacts and blockers
+
+- Evaluation JSON: `evals/day4_gold_set_predictions.json`
+- Evaluation summary: `evals/day4_gold_set_predictions.md`
+- Day 4 execution plan: `docs/day4_plan.md`
+- Remaining blockers: Docker daemon unavailable; SOAP credentials absent; production deployment target and client identity/security configuration unavailable; fraud-label evaluation requires independently labeled fraud examples.
