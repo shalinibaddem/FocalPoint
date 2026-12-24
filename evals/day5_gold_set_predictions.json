@@ -1,0 +1,896 @@
+{
+  "summary": {
+    "gold_claim_count": 20,
+    "prediction_count": 20,
+    "prediction_coverage": 1.0,
+    "processing_error_count": 0,
+    "decision_accuracy": 0.35,
+    "decision_correct": 7,
+    "payable_mae": 37633.35,
+    "payable_mae_claim_count": 20,
+    "payable_prediction_coverage": 1.0,
+    "field_metrics": {
+      "patient_name": {
+        "support": 20,
+        "true_positive": 18,
+        "false_positive": 2,
+        "false_negative": 2,
+        "precision": 0.9,
+        "recall": 0.9,
+        "f1": 0.9
+      },
+      "admission_date": {
+        "support": 20,
+        "true_positive": 17,
+        "false_positive": 3,
+        "false_negative": 3,
+        "precision": 0.85,
+        "recall": 0.85,
+        "f1": 0.85
+      },
+      "discharge_date": {
+        "support": 20,
+        "true_positive": 19,
+        "false_positive": 1,
+        "false_negative": 1,
+        "precision": 0.95,
+        "recall": 0.95,
+        "f1": 0.95
+      },
+      "diagnosis": {
+        "support": 20,
+        "true_positive": 14,
+        "false_positive": 6,
+        "false_negative": 6,
+        "precision": 0.7,
+        "recall": 0.7,
+        "f1": 0.7
+      },
+      "total_billed": {
+        "support": 20,
+        "true_positive": 15,
+        "false_positive": 0,
+        "false_negative": 5,
+        "precision": 1.0,
+        "recall": 0.75,
+        "f1": 0.8571
+      }
+    },
+    "unresolved_gold_decision_conflicts": [
+      "CLM001",
+      "CLM004",
+      "CLM006",
+      "CLM007",
+      "CLM011",
+      "CLM017"
+    ]
+  },
+  "per_claim": [
+    {
+      "claim_id": "CLM001",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "partial",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 51300.0,
+        "predicted": 51300.0,
+        "absolute_error": 0.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Geeta Menon",
+          "predicted": "Geeta Menon",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-21",
+          "predicted": "2026-11-21",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-27",
+          "predicted": "2026-11-27",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Dengue fever",
+          "predicted": "Dengue fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 51950,
+          "predicted": "51950.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM002",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "partial",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 29900.0,
+        "predicted": 31700.0,
+        "absolute_error": 1800.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Dinesh Naidu",
+          "predicted": "Dinesh Naidu",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-02",
+          "predicted": "2026-10-02",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-04",
+          "predicted": "2026-10-04",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Pneumonia",
+          "predicted": "Pneumonia",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 32900,
+          "predicted": "32900.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM003",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 83767.0,
+        "predicted": 139300.0,
+        "absolute_error": 55533.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Venkat Pillai",
+          "predicted": "Venkat Pillai",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-21",
+          "predicted": "2026-11-21",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-27",
+          "predicted": "2026-11-27",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Dengue fever",
+          "predicted": "Dengue fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 139300,
+          "predicted": "139300.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM004",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "approve",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 35700.0,
+        "predicted": 35950.0,
+        "absolute_error": 250.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Lalitha Bhatt",
+          "predicted": "Lalitha Bhatt",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-04",
+          "predicted": "2026-10-04",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-07",
+          "predicted": "2026-10-07",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Typhoid fever",
+          "predicted": "Typhoid fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 35950,
+          "predicted": "35950.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM005",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "query",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 33733.0,
+        "predicted": 0.0,
+        "absolute_error": 33733.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Mohan Joshi",
+          "predicted": "Mohan Joshi",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-04",
+          "predicted": "2026-10-07",
+          "match": false
+        },
+        "discharge_date": {
+          "gold": "2026-10-07",
+          "predicted": "2026-10-07",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Pneumonia",
+          "predicted": "Medical management",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 53200,
+          "predicted": null,
+          "match": false
+        }
+      }
+    },
+    {
+      "claim_id": "CLM006",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "query",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 84400.0,
+        "predicted": 0.0,
+        "absolute_error": 84400.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Anita Iyer",
+          "predicted": "Anita Lyer",
+          "match": false
+        },
+        "admission_date": {
+          "gold": "2026-11-05",
+          "predicted": "2026-11-05",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-07",
+          "predicted": "2026-11-07",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Acute appendicitis",
+          "predicted": "Acute appendicitis",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 85600,
+          "predicted": null,
+          "match": false
+        }
+      }
+    },
+    {
+      "claim_id": "CLM007",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "partial",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 83900.0,
+        "predicted": 84300.0,
+        "absolute_error": 400.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Naveen Iyer",
+          "predicted": "Naveen lyer",
+          "match": false
+        },
+        "admission_date": {
+          "gold": "2026-10-14",
+          "predicted": "2026-10-14",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-20",
+          "predicted": "2026-10-20",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Pneumonia",
+          "predicted": "Pneumonia",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 84900,
+          "predicted": "84900.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM008",
+      "error": null,
+      "decision": {
+        "gold": "query",
+        "predicted": "query",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 43743.0,
+        "predicted": 0.0,
+        "absolute_error": 43743.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Arvind Rao",
+          "predicted": "Arvind Rao",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-17",
+          "predicted": "2026-11-17",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-22",
+          "predicted": "2026-11-22",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Dengue fever",
+          "predicted": "Dengue fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 57250,
+          "predicted": null,
+          "match": false
+        }
+      }
+    },
+    {
+      "claim_id": "CLM009",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 100080.0,
+        "predicted": 125700.0,
+        "absolute_error": 25620.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Arvind Chauhan",
+          "predicted": "Arvind Chauhan",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-22",
+          "predicted": "2026-10-22",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-28",
+          "predicted": "2026-10-28",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Fracture of radius",
+          "predicted": "Fractureofradius",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 125700,
+          "predicted": "125700.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM010",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "query",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 44145.0,
+        "predicted": 0.0,
+        "absolute_error": 44145.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Anita Das",
+          "predicted": "Anita Das",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-14",
+          "predicted": "2026-10-14",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-18",
+          "predicted": "2026-10-18",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Typhoid fever",
+          "predicted": "Typhoid fever",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 68100,
+          "predicted": null,
+          "match": false
+        }
+      }
+    },
+    {
+      "claim_id": "CLM011",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "approve",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 114500.0,
+        "predicted": 114750.0,
+        "absolute_error": 250.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Shobha Kulkarni",
+          "predicted": "Shobha Kulkarni",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-25",
+          "predicted": "2026-10-25",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-28",
+          "predicted": "2026-10-28",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Acute appendicitis",
+          "predicted": "Acute appendicitis",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 114750,
+          "predicted": "114750.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM012",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 40000.0,
+        "predicted": 107800.0,
+        "absolute_error": 67800.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Prakash Bhatt",
+          "predicted": "Prakash Bhatt",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-08",
+          "predicted": "2026-10-09",
+          "match": false
+        },
+        "discharge_date": {
+          "gold": "2026-10-09",
+          "predicted": "2026-10-09",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Cataract",
+          "predicted": "Phacoemulsificationwith iOL",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 107800,
+          "predicted": "107800.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM013",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "partial",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 24000.0,
+        "predicted": 83900.0,
+        "absolute_error": 59900.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Naveen Joshi",
+          "predicted": "Naveen Joshi",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-15",
+          "predicted": "2026-11-15",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-16",
+          "predicted": "2026-11-16",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Cataract",
+          "predicted": "Cataract",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 84500,
+          "predicted": "84500.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM014",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 56080.0,
+        "predicted": 70500.0,
+        "absolute_error": 14420.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Geeta Saxena",
+          "predicted": "Geeta Saxena",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-21",
+          "predicted": "2026-11-21",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-27",
+          "predicted": "2026-11-27",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Pneumonia",
+          "predicted": "Pneumonia",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 70500,
+          "predicted": "70500.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM015",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "query",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 59845.0,
+        "predicted": 0.0,
+        "absolute_error": 59845.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Kavita Saxena",
+          "predicted": "Kavita Saxena",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-24",
+          "predicted": "2026-11-24",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-28",
+          "predicted": "2026-11-28",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Dengue fever",
+          "predicted": "Medical management",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 97000,
+          "predicted": null,
+          "match": false
+        }
+      }
+    },
+    {
+      "claim_id": "CLM016",
+      "error": null,
+      "decision": {
+        "gold": "query",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 40000.0,
+        "predicted": 139250.0,
+        "absolute_error": 99250.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Anita Bhatt",
+          "predicted": "Anita Bhatt",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-16",
+          "predicted": "2026-10-16",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-10-17",
+          "predicted": "2026-10-14",
+          "match": false
+        },
+        "diagnosis": {
+          "gold": "Cataract",
+          "predicted": "Cataract",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 139250,
+          "predicted": "139250.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM017",
+      "error": null,
+      "decision": {
+        "gold": "approve",
+        "predicted": "approve",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 131400.0,
+        "predicted": 133450.0,
+        "absolute_error": 2050.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Prakash Saxena",
+          "predicted": "Prakash Saxena",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-10-31",
+          "predicted": "2026-11-03",
+          "match": false
+        },
+        "discharge_date": {
+          "gold": "2026-11-03",
+          "predicted": "2026-11-03",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Fracture of radius",
+          "predicted": "Fractureofradius",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 133450,
+          "predicted": "133450.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM018",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "partial",
+        "match": true
+      },
+      "payable_amount": {
+        "gold": 24000.0,
+        "predicted": 109900.0,
+        "absolute_error": 85900.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Lalitha Joshi",
+          "predicted": "Lalitha Joshi",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-19",
+          "predicted": "2026-11-19",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-20",
+          "predicted": "2026-11-20",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Cataract",
+          "predicted": "Cataract",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 110300,
+          "predicted": "110300.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM019",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 33522.0,
+        "predicted": 45150.0,
+        "absolute_error": 11628.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Anita Joshi",
+          "predicted": "Anita Joshi",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-15",
+          "predicted": "2026-11-15",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-17",
+          "predicted": "2026-11-17",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Pneumonia",
+          "predicted": "Pneumonia (18 9)",
+          "match": false
+        },
+        "total_billed": {
+          "gold": 45150,
+          "predicted": "45150.00",
+          "match": true
+        }
+      }
+    },
+    {
+      "claim_id": "CLM020",
+      "error": null,
+      "decision": {
+        "gold": "partial",
+        "predicted": "approve",
+        "match": false
+      },
+      "payable_amount": {
+        "gold": 35000.0,
+        "predicted": 97000.0,
+        "absolute_error": 62000.0
+      },
+      "fields": {
+        "patient_name": {
+          "gold": "Naveen Das",
+          "predicted": "Naveen Das",
+          "match": true
+        },
+        "admission_date": {
+          "gold": "2026-11-02",
+          "predicted": "2026-11-02",
+          "match": true
+        },
+        "discharge_date": {
+          "gold": "2026-11-03",
+          "predicted": "2026-11-03",
+          "match": true
+        },
+        "diagnosis": {
+          "gold": "Cataract",
+          "predicted": "Cataract",
+          "match": true
+        },
+        "total_billed": {
+          "gold": 97000,
+          "predicted": "97000.00",
+          "match": true
+        }
+      }
+    }
+  ],
+  "metric_notes": {
+    "evaluation_scope": "This evaluator invokes extract_from_paths directly; it does not fetch SOAP policy context or run backend.app.adjudication.adjudicate_claim.",
+    "field_f1": "Normalized exact-match micro precision/recall/F1 per field; mismatches count as one false positive and one false negative.",
+    "payable_mae": "Mean absolute error in claim currency units over claims with a numeric prediction.",
+    "gold_conflicts": "Flagged only; gold labels are not silently changed. The evaluator brief defines approve as full payment, but CLM001 has a gold payable below its billed total."
+  }
+}

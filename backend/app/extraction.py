@@ -95,21 +95,64 @@ def _money(text: str) -> Decimal | None:
     return Decimal(match.group(0)) if match else None
 
 
+def _normalize_name_candidate(value: str) -> str | None:
+    # OCR often joins a name to the next field (for example, "VenkatPillaiCollected").
+    value = re.split(r"\b(?:Age|DOB|Collected|Policy|Diagnosis|Date|Sex|IP\s*No)\b", value, maxsplit=1, flags=re.I)[0]
+    value = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value)
+    value = re.sub(r"\s+", " ", value).strip(" .:-|")
+    if not re.fullmatch(r"[A-Za-z][A-Za-z .'-]{2,60}", value):
+        return None
+    # Names are expected to contain at least two tokens after CamelCase cleanup.
+    if len(value.split()) < 2:
+        return None
+    return value
+
+
+def _extract_patient_name(text: str) -> str | None:
+    """Extract names from inline and OCR-split Patient/Member/Name labels."""
+    segments = [segment.strip() for segment in re.split(r"[|\n]+", text) if segment.strip()]
+    candidates: list[tuple[int, str]] = []
+    label_priority = {"patient": 0, "member": 1, "name": 2}
+    for index, segment in enumerate(segments):
+        match = re.match(r"\s*(Patient|Member|Name)\s*:\s*(.*)$", segment, re.I)
+        if not match:
+            continue
+        priority = label_priority[match.group(1).lower()]
+        inline = match.group(2).strip()
+        normalized = _normalize_name_candidate(inline) if inline else None
+        if normalized:
+            candidates.append((priority, normalized))
+        elif index + 1 < len(segments):
+            normalized = _normalize_name_candidate(segments[index + 1])
+            if normalized:
+                candidates.append((priority, normalized))
+
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: item[0])
+    return candidates[0][1]
+
+
 def extract_claim_fields(document_texts: list[str]) -> dict:
     text = "\n".join(document_texts)
 
-    name_match = re.search(r"(?:Patient|Member|Name):\s*([^|\n]+)", text, re.I)
-    patient_name = re.sub(r"\s+", " ", name_match.group(1).strip()) if name_match else None
-    if patient_name:
-        patient_name = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", patient_name)
+    patient_name = _extract_patient_name(text)
 
     admitted_match = re.search(r"(?:Admitted|Date of admission|Admission date)[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2})", text, re.I)
     discharged_match = re.search(r"(?:Discharged|Date of discharge|Discharge date)[^0-9]*([0-9]{4}-[0-9]{2}-[0-9]{2})", text, re.I)
 
-    diagnosis_match = re.search(r"Diagnosis:\s*(?:\|\s*)?([^|\n]+)", text, re.I)
+    diagnosis_match = re.search(r"Diagnosis:[ \t]*(?:\|[ \t]*)?([^|\n]+)", text, re.I)
+    diagnosis_value = diagnosis_match.group(1).strip() if diagnosis_match else None
+    if not diagnosis_value:
+        # Some OCR/layout orders place the value immediately before its label.
+        segments = [segment.strip() for segment in re.split(r"[|\n]+", text) if segment.strip()]
+        for index, segment in enumerate(segments):
+            if re.fullmatch(r"Diagnosis\s*:\s*", segment, re.I) and index > 0:
+                diagnosis_value = segments[index - 1]
+                break
     diagnosis = None
-    if diagnosis_match:
-        diagnosis = re.sub(r"\s*\([A-Z]\s*\d{2,3}(?:\s*\.?\s*\d{1,2})?\)\s*$", "", diagnosis_match.group(1).strip())
+    if diagnosis_value:
+        diagnosis = re.sub(r"\s*\([A-Z]\s*\d{2,3}(?:\s*\.?\s*\d{1,2})?\)\s*$", "", diagnosis_value, flags=re.I)
         diagnosis = diagnosis.replace(".", " ").replace("  ", " ").strip()
 
     total_billed = None

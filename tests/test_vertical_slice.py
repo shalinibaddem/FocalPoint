@@ -106,3 +106,21 @@ def test_claim_fields_normalize_ocr_name_spacing_and_icd_suffix() -> None:
 
     assert fields["patient_name"] == "Lalitha Bhatt"
     assert fields["diagnosis"] == "Typhoid fever"
+
+
+def test_claim_fields_handle_pipe_separated_ocr_labels_and_lowercase_icd() -> None:
+    fields = extract_claim_fields([
+        "DISCHARGESUMMARY | Name: | 50years | Age: | 2026-11-21 | Date of admission: "
+        "| 2026-11-27 | Date of discharge: | Pneumonia (j18.9) | Diagnosis:",
+        "FINAL BILL | Patient: | VenkatPillai | Age/Sex: | TOTAL | 139,300.00",
+    ])
+
+    assert fields["patient_name"] == "Venkat Pillai"
+    assert fields["diagnosis"] == "Pneumonia"
+    assert fields["total_billed"] == Decimal("139300.00")
+
+
+def test_claim_fields_take_next_segment_after_member_label() -> None:
+    fields = extract_claim_fields(["Insurance card | Member: | Mohan Joshi | Policy No: | STH2402479"])
+
+    assert fields["patient_name"] == "Mohan Joshi"
