@@ -206,3 +206,21 @@ The original Day 3 handoff items have been addressed except for fraud-label eval
 - Evaluation summary: `evals/day4_gold_set_predictions.md`
 - Day 4 execution plan: `docs/day4_plan.md`
 - Remaining blockers: Docker daemon unavailable; SOAP credentials absent; production deployment target and client identity/security configuration unavailable; fraud-label evaluation requires independently labeled fraud examples.
+
+## Day 5 — Extraction Follow-up and Submission Readiness
+
+### Completed local work
+
+- Inspected OCR output from CLM003, CLM005, CLM012 and CLM016. Names were split from labels by OCR delimiters or had joined CamelCase; diagnosis values could appear before their label with lowercase ICD codes.
+- Updated extraction parsing for pipe-separated `Patient`/`Member`/`Name` labels and diagnosis values adjacent to or preceding the label. Added regression tests for these source-observed cases.
+- Full suite: `.venv\Scripts\python.exe -m pytest -q` — **45 passed**, with three existing framework/dependency deprecation warnings.
+- Full Day 5 extraction-only evaluation: **20/20** predictions, zero processing errors, patient-name F1 **0.9000** (Day 4: 0.5161), diagnosis F1 **0.7000** (Day 4: 0.6500), decision accuracy **35%**, payable MAE **₹37,633.35**. Decision and payable metrics did not change; this evaluator does not run policy adjudication.
+- Artifacts: `evals/day5_gold_set_predictions.json`, `evals/day5_gold_set_predictions.md`, and `evals/day5_adjudication_cases.md`.
+- Existing adjudication regressions are now mapped to discovered clauses and expected calculations in the Day 5 case-coverage note. They validate selected rule behavior and citations, not production decision accuracy.
+
+### Remaining blockers
+
+- M7/M7b remains unimplemented because exact portal requirements and expected cases are unavailable; no rule was inferred.
+- Live SOAP checks remain blocked by absent credentials; Compose workflow remains blocked by the unavailable Docker Linux daemon.
+- Public GitHub visibility, production India-region deployment, client TLS/SSO, secrets management, backup/retention and incognito checks remain unverified without the target environment and access.
+- Fraud precision/recall still needs independently labeled fraud examples.
