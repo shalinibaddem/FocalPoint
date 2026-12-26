@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="900" viewBox="0 0 1500 900" role="img" aria-labelledby="title desc">
+  <title id="title">Claims Copilot system architecture</title>
+  <desc id="desc">System components and connections for claim intake, asynchronous processing, officer review, persistence, and SOAP integration.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#49665a"/></marker>
+    <style>
+      .bg{fill:#f3f6f2}.title{font:700 30px Inter,Segoe UI,sans-serif;fill:#17352a}.sub{font:15px Inter,Segoe UI,sans-serif;fill:#52675c}
+      .box{fill:#fff;stroke:#cbd9ce;stroke-width:2;rx:16}.core{fill:#eaf3e8;stroke:#8dad91}.queue{fill:#f6f0dc;stroke:#d5c17a}.accent{fill:#173b30;stroke:#173b30}
+      .head{font:700 18px Inter,Segoe UI,sans-serif;fill:#17352a}.txt{font:14px Inter,Segoe UI,sans-serif;fill:#40574b}.light{fill:#fff}.edge{fill:none;stroke:#49665a;stroke-width:2.5;marker-end:url(#arrow)}
+      .label{font:12px Inter,Segoe UI,sans-serif;fill:#52675c}.boundary{fill:none;stroke:#8dad91;stroke-width:2;stroke-dasharray:8 6;rx:22}
+    </style>
+  </defs>
+  <rect class="bg" width="1500" height="900"/>
+  <text class="title" x="48" y="55">Claims Copilot · System Architecture</text>
+  <text class="sub" x="48" y="83">Implemented prototype components; production claim processing belongs inside approved India-region infrastructure.</text>
+  <rect class="boundary" x="250" y="120" width="980" height="700"/>
+  <text class="label" x="275" y="146">Application and data plane</text>
+
+  <rect class="box" x="45" y="190" width="165" height="75"/>
+  <text class="head" x="127" y="220" text-anchor="middle">Evaluator</text><text class="txt" x="127" y="244" text-anchor="middle">claim submitter</text>
+  <rect class="box" x="45" y="575" width="165" height="75"/>
+  <text class="head" x="127" y="605" text-anchor="middle">Claims officer</text><text class="txt" x="127" y="629" text-anchor="middle">browser workbench</text>
+
+  <rect class="accent" x="295" y="190" width="240" height="105"/>
+  <text class="head light" x="415" y="225" text-anchor="middle">FastAPI</text><text class="txt light" x="415" y="250" text-anchor="middle">evaluator hook · status</text><text class="txt light" x="415" y="273" text-anchor="middle">queue · detail · actions</text>
+  <rect class="box" x="295" y="575" width="240" height="90"/>
+  <text class="head" x="415" y="611" text-anchor="middle">Browser workbench</text><text class="txt" x="415" y="637" text-anchor="middle">frontend/workbench.html</text>
+
+  <rect class="queue" x="625" y="185" width="175" height="85"/>
+  <text class="head" x="712" y="220" text-anchor="middle">Redis</text><text class="txt" x="712" y="245" text-anchor="middle">Celery broker</text>
+  <rect class="box" x="870" y="175" width="285" height="115"/>
+  <text class="head" x="1012" y="210" text-anchor="middle">Celery worker</text><text class="txt" x="1012" y="237" text-anchor="middle">download · progress · retry</text><text class="txt" x="1012" y="261" text-anchor="middle">persist final state</text>
+
+  <rect class="box" x="625" y="360" width="230" height="100"/>
+  <text class="head" x="740" y="396" text-anchor="middle">Document pipeline</text><text class="txt" x="740" y="423" text-anchor="middle">PDF text / local OCR</text><text class="txt" x="740" y="445" text-anchor="middle">page classification + extraction</text>
+  <rect class="box" x="900" y="345" width="255" height="115"/>
+  <text class="head" x="1027" y="380" text-anchor="middle">Policy + quality</text><text class="txt" x="1027" y="407" text-anchor="middle">Decimal rules + clause citations</text><text class="txt" x="1027" y="432" text-anchor="middle">fraud / quality review signals</text>
+
+  <rect class="core" x="625" y="555" width="230" height="100"/>
+  <text class="head" x="740" y="592" text-anchor="middle">Document storage</text><text class="txt" x="740" y="619" text-anchor="middle">local files / object storage</text><text class="txt" x="740" y="641" text-anchor="middle">SHA-256 exact duplicates</text>
+  <rect class="core" x="900" y="555" width="255" height="100"/>
+  <text class="head" x="1027" y="592" text-anchor="middle">SQL database</text><text class="txt" x="1027" y="619" text-anchor="middle">jobs · evidence · results</text><text class="txt" x="1027" y="641" text-anchor="middle">audit · SOAP submission state</text>
+
+  <rect class="box" x="1280" y="350" width="175" height="100"/>
+  <text class="head" x="1367" y="388" text-anchor="middle">SOAP adapter</text><text class="txt" x="1367" y="415" text-anchor="middle">sessions · retry</text><text class="txt" x="1367" y="437" text-anchor="middle">RequestId</text>
+  <rect class="box" x="1280" y="555" width="175" height="100"/>
+  <text class="head" x="1367" y="592" text-anchor="middle">Legacy core</text><text class="txt" x="1367" y="619" text-anchor="middle">policy lookup</text><text class="txt" x="1367" y="641" text-anchor="middle">decision + status</text>
+
+  <path class="edge" d="M210 226 H295"/><text class="label" x="220" y="213">POST claim</text>
+  <path class="edge" d="M210 612 H255 V620 H295"/>
+  <path class="edge" d="M535 238 H625"/><text class="label" x="547" y="225">enqueue</text>
+  <path class="edge" d="M800 227 H870"/>
+  <path class="edge" d="M950 290 V325 H800 V360"/>
+  <path class="edge" d="M855 410 H900"/>
+  <path class="edge" d="M740 460 V555"/>
+  <path class="edge" d="M1027 460 V555"/>
+  <path class="edge" d="M1155 400 H1280"/>
+  <path class="edge" d="M1367 450 V555"/>
+  <path class="edge" d="M535 260 H570 V605 H900"/><text class="label" x="545" y="585">read / update</text>
+  <path class="edge" d="M1155 605 H1210 V470 H1367 V450"/>
+  <path class="edge" d="M900 600 H855"/>
+
+  <text class="sub" x="48" y="858">Redis transports tasks; persisted SQL job state is the source of truth. No hosted LLM or vision API is currently called.</text>
+</svg>

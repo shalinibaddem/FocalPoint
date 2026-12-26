@@ -97,6 +97,7 @@ while the brief defines `approve` as payment in full.
 - `docs/vertical_slice.md`
 - `docs/rollout.md`
 - `docs/day1_deliverable.md`
+- `docs/e2e_test_coverage.md` — claims officer user story, journey, automated scenario coverage, and latest test execution record
 
 ## Current feature status
 
@@ -132,7 +133,7 @@ Run all tests with the command in Setup/Reproduce Discovery. The latest measured
 ## AI usage log
 
 - AI coding assistance was used to inspect the repository, implement workbench/API changes, draft regression tests, and update architecture and setup documentation.
-- Verification performed: targeted API tests cover bearer auth, document access, audit logging, idempotent submission and ambiguous-timeout reconciliation; the full test suite passed **43 tests** with three existing deprecation warnings. A real sandbox/deployment and clean-checkout smoke test remain required.
+- Verification performed: the full pytest suite passed **45 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
 
 ## Metrics
 

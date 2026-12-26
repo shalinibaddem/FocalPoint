@@ -17,7 +17,7 @@ FastAPI API ---- PostgreSQL / SQLite
                     |       +--> Fraud/quality signals
                     +----------> SOAP adapter (policy lookup, authorized submit, reconciliation)
 ```
-
+![alt text](image.png)
 ## Component boundaries
 
 - `backend/app/main.py`: FastAPI health/readiness, evaluator hook, status, officer queue/detail/action API.
