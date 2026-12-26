@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="660" viewBox="0 0 1500 660" role="img" aria-labelledby="title desc">
+  <title id="title">Claim data flow</title>
+  <desc id="desc">Sequence from evaluator submission through queue, worker processing, policy lookup, persistence, status polling, and officer action reconciliation.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0,0 L10,4 L0,8 z" fill="#49665a"/></marker>
+    <style>
+      .bg{fill:#f3f6f2}.title{font:700 29px Inter,Segoe UI,sans-serif;fill:#17352a}.sub{font:14px Inter,Segoe UI,sans-serif;fill:#52675c}
+      .box{fill:#fff;stroke:#cbd9ce;stroke-width:2;rx:14}.green{fill:#eaf3e8;stroke:#8dad91}.gold{fill:#f6f0dc;stroke:#d5c17a}
+      .head{font:700 15px Inter,Segoe UI,sans-serif;fill:#17352a}.txt{font:13px Inter,Segoe UI,sans-serif;fill:#40574b}.edge{fill:none;stroke:#49665a;stroke-width:2;marker-end:url(#arrow)}
+      .dash{fill:none;stroke:#84968a;stroke-width:1.5;stroke-dasharray:6 6}.label{font:12px Inter,Segoe UI,sans-serif;fill:#52675c}
+    </style>
+  </defs>
+  <rect class="bg" width="1500" height="660"/>
+  <text class="title" x="45" y="50">Claim Data Flow · Intake to Officer Review</text>
+  <text class="sub" x="45" y="77">Processing status is persisted separately from the claim decision and supporting evidence.</text>
+
+  <g>
+    <rect class="box" x="35" y="125" width="160" height="82"/><text class="head" x="115" y="158" text-anchor="middle">Evaluator</text><text class="txt" x="115" y="184" text-anchor="middle">POST claim</text>
+    <rect class="box green" x="245" y="125" width="175" height="82"/><text class="head" x="332" y="158" text-anchor="middle">FastAPI</text><text class="txt" x="332" y="184" text-anchor="middle">validate + persist queued</text>
+    <rect class="box gold" x="470" y="125" width="170" height="82"/><text class="head" x="555" y="158" text-anchor="middle">Redis / Celery</text><text class="txt" x="555" y="184" text-anchor="middle">dispatch task</text>
+    <rect class="box green" x="690" y="125" width="180" height="82"/><text class="head" x="780" y="158" text-anchor="middle">Worker</text><text class="txt" x="780" y="184" text-anchor="middle">persist progress</text>
+    <rect class="box" x="920" y="125" width="205" height="82"/><text class="head" x="1022" y="158" text-anchor="middle">Document pipeline</text><text class="txt" x="1022" y="184" text-anchor="middle">store · OCR · extract</text>
+    <rect class="box" x="1175" y="125" width="200" height="82"/><text class="head" x="1275" y="158" text-anchor="middle">Policy + signals</text><text class="txt" x="1275" y="184" text-anchor="middle">rules · citations · flags</text>
+    <path class="edge" d="M195 166 H245"/><path class="edge" d="M420 166 H470"/><path class="edge" d="M640 166 H690"/><path class="edge" d="M870 166 H920"/><path class="edge" d="M1125 166 H1175"/>
+    <text class="label" x="260" y="112">{status_url}</text>
+  </g>
+
+  <rect class="box" x="260" y="300" width="230" height="100"/><text class="head" x="375" y="335" text-anchor="middle">SQL database</text><text class="txt" x="375" y="362" text-anchor="middle">job status + progress</text><text class="txt" x="375" y="384" text-anchor="middle">result + evidence + audit</text>
+  <rect class="box green" x="610" y="300" width="230" height="100"/><text class="head" x="725" y="335" text-anchor="middle">SOAP core</text><text class="txt" x="725" y="362" text-anchor="middle">GetPolicy facts</text><text class="txt" x="725" y="384" text-anchor="middle">submit / reconcile</text>
+  <rect class="box" x="960" y="300" width="230" height="100"/><text class="head" x="1075" y="335" text-anchor="middle">Officer workbench</text><text class="txt" x="1075" y="362" text-anchor="middle">source review</text><text class="txt" x="1075" y="384" text-anchor="middle">decision / override + reason</text>
+
+  <path class="edge" d="M780 207 V255 H375 V300"/><text class="label" x="490" y="247">save processing and completed state</text>
+  <path class="edge" d="M1275 207 V265 H725 V300"/><text class="label" x="850" y="258">policy lookup / action</text>
+  <path class="edge" d="M375 400 V450 H1075 V400"/><text class="label" x="550" y="444">claim detail and evidence</text>
+  <path class="edge" d="M1075 300 V265 H780 V207"/><text class="label" x="845" y="285">authorized action</text>
+  <path class="dash" d="M375 300 V225 H332 V207"/><text class="label" x="280" y="235">GET status</text>
+  <path class="dash" d="M490 350 H610"/><text class="label" x="510" y="339">persist core outcome</text>
+
+  <rect class="box gold" x="260" y="505" width="930" height="95"/>
+  <text class="head" x="285" y="538">Decision and safety behavior</text>
+  <text class="txt" x="285" y="565">Missing policy facts or ambiguous waiting-period cases route to query for officer review. Ambiguous SOAP submissions are reconciled before retry.</text>
+  <text class="txt" x="285" y="586">Extraction provenance and adjudication evidence remain outside the evaluator's nested result contract.</text>
+</svg>
