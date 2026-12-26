@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, Header, HTTPException, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 import hashlib
 import hmac
 from statistics import mean
@@ -25,6 +25,11 @@ from backend.integrations.soap_adapter import SoapAdapter
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.5.0")
+
+@app.get("/", include_in_schema=False)
+def home() -> RedirectResponse:
+    return RedirectResponse(url="/workbench", status_code=307)
+
 
 
 def require_workbench_auth(authorization: str | None = Header(default=None)) -> None:
