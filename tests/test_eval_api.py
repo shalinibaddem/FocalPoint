@@ -102,6 +102,35 @@ def test_queue_dispatch_failure_sets_failed_status(tmp_path, monkeypatch) -> Non
         assert payload["progress"]["stage"] == "queue_failed"
 
 
+def test_workbench_upload_stores_multiple_files_and_queues_claim(workbench_database, monkeypatch):
+    dispatched = []
+    monkeypatch.setattr(
+        "backend.app.main.process_claim_job.delay",
+        lambda claim_id, policy_number, files: dispatched.append((claim_id, policy_number, files)),
+    )
+    with TestClient(app) as client:
+        response = client.post(
+            "/api/claims",
+            headers={"Authorization": "Bearer test-key"},
+            data={"claim_id": "CLM_UPLOAD", "policy_number": "POLICY-1"},
+            files=[
+                ("files", ("bill.pdf", b"%PDF synthetic", "application/pdf")),
+                ("files", ("id.jpg", b"synthetic image", "image/jpeg")),
+            ],
+        )
+        assert response.status_code == 200
+        assert response.json() == {"claim_id": "CLM_UPLOAD", "status": "queued"}
+        assert len(dispatched) == 1
+        assert dispatched[0][:2] == ("CLM_UPLOAD", "POLICY-1")
+        assert len(dispatched[0][2]) == 2
+        assert all(__import__("pathlib").Path(path).is_file() for path in dispatched[0][2])
+        detail = client.get(
+            "/api/claims/CLM_UPLOAD", headers={"Authorization": "Bearer test-key"}
+        ).json()
+        assert len(detail["documents"]) == 2
+        assert all(doc["source_file"] == doc["filename"] for doc in detail["documents"])
+
+
 def test_extraction_evidence_and_progress_contracts() -> None:
     source = SourceReference(source_file="bill.pdf", page=2, bounding_box=(1, 2, 3, 4))
     page = PageExtraction(source_file="bill.pdf", page=2, document_type="bill")

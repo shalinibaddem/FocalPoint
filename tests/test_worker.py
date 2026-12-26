@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from backend.app.celery_app import celery_app
 from backend.app.database import Base
-from backend.app.db_models import ClaimJob
+from backend.app.db_models import AuditEvent, ClaimJob
 from backend.app.worker import _is_transient_error, process_claim_job
 from backend.integrations.soap_adapter import Policy, SoapCoreError
 
@@ -132,6 +132,12 @@ def test_worker_uses_core_plan_persists_adjudication_and_preserves_result_contra
         assert job.result_json["decision"] == "partial"
         assert set(job.result_json) == {"decision", "payable_amount", "fields", "fraud_flags"}
         assert job.adjudication_json["policy_id"] == "STH_FAMILY_FLOATER"
+        assert job.adjudication_json["processing_metrics"]["total_worker_seconds"] >= 0
+        assert job.adjudication_json["processing_metrics"]["model_inference_cost_inr"] == "0.00"
+        event = db.query(AuditEvent).filter_by(claim_id="CLM_WORKER").one()
+        assert event.action == "automated_recommendation"
+        assert event.new_value["decision"] == "partial"
+        assert event.performed_by == "claims-copilot"
 
 
 def test_worker_without_soap_configuration_returns_query_with_contract_unchanged(

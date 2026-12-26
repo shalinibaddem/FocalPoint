@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,7 +11,7 @@ from sqlalchemy.exc import OperationalError
 from backend.app.celery_app import celery_app
 from backend.app.adjudication import adjudicate_claim
 from backend.app.database import SessionLocal
-from backend.app.db_models import ClaimJob, StoredDocument
+from backend.app.db_models import AuditEvent, ClaimJob, StoredDocument
 from backend.app.storage import SecureFileStorage
 from backend.app.config import get_settings
 from backend.app.extraction import extract_from_paths
@@ -34,6 +35,7 @@ def _is_transient_error(exc: Exception) -> bool:
 @celery_app.task(bind=True, max_retries=3)
 def process_claim_job(self, claim_id: str, policy_number: str, files: list[str]) -> dict:
     """Persist claim files, OCR/render documents, extract fields and persist the result."""
+    task_started = time.perf_counter()
     db = SessionLocal()
     storage = SecureFileStorage(get_settings().storage_root)
     try:
@@ -47,6 +49,7 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
 
         stored_paths: list[Path] = []
         duplicate_files: list[dict] = []
+        download_started = time.perf_counter()
         for index, source_url in enumerate(files):
             path, digest, byte_size = storage.store_url(claim_id, source_url)
             stored_paths.append(path)
@@ -75,7 +78,9 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
             percent = 10 + int(40 * (index + 1) / max(len(files), 1))
             _set_progress(job, "downloading", percent, f"Stored document {index + 1} of {len(files)}")
             db.commit()
+        download_seconds = time.perf_counter() - download_started
 
+        extraction_started = time.perf_counter()
         _set_progress(job, "extracting", 60, "Classifying pages and extracting claim fields")
         db.commit()
 
@@ -96,6 +101,8 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         extraction = result.pop("extraction", {"pages": [], "fields": [], "line_items": []})
         fraud_evidence = result.pop("fraud_evidence", [])
         page_texts = result.pop("_page_texts", [])
+        extraction_seconds = time.perf_counter() - extraction_started
+        adjudication_started = time.perf_counter()
         settings = get_settings()
         if settings.soap_username and settings.soap_password:
             adapter = SoapAdapter(
@@ -123,6 +130,16 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
             }
             result["decision"] = "query"
             result["payable_amount"] = Decimal("0.00")
+        adjudication_seconds = time.perf_counter() - adjudication_started
+        processing_metrics = {
+            "document_storage_seconds": round(download_seconds, 4),
+            "classification_and_extraction_seconds": round(extraction_seconds, 4),
+            "policy_lookup_and_adjudication_seconds": round(adjudication_seconds, 4),
+            "total_worker_seconds": round(time.perf_counter() - task_started, 4),
+            "model_inference_cost_inr": "0.00",
+            "model_inference_cost_scope": "No hosted LLM or vision API is currently called; infrastructure cost is not included.",
+        }
+        adjudication["processing_metrics"] = processing_metrics
         job.status = "ready"
         job.result_json = json.loads(json.dumps(result, default=str))
         job.extraction_json = json.loads(json.dumps(extraction, default=str))
@@ -131,6 +148,19 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         job.progress_stage = "complete"
         job.progress_percent = 100
         job.progress_message = "Extraction complete"
+        db.add(AuditEvent(
+            claim_id=claim_id,
+            action="automated_recommendation",
+            previous_value=None,
+            new_value={
+                "decision": str(result["decision"]),
+                "payable_amount": str(result["payable_amount"]),
+                "policy_id": adjudication.get("policy_id"),
+                "processing_metrics": processing_metrics,
+            },
+            reason="System recommendation from extracted claim evidence and available policy rules; officer review required.",
+            performed_by="claims-copilot",
+        ))
         db.commit()
         return result
     except Exception as exc:
