@@ -26,7 +26,6 @@ from backend.integrations.soap_adapter import SoapAdapter
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.5.0")
 
-
 @app.get("/", include_in_schema=False)
 def home() -> RedirectResponse:
     return RedirectResponse(url="/workbench", status_code=307)
