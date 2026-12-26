@@ -67,6 +67,12 @@ docker compose up --build
 
 Production PostgreSQL, Redis, storage and backups must be located in India-region infrastructure.
 
+## Free demo deployment on Render
+
+`render.yaml` defines a free demo stack with the API, a single-process Celery worker, Render Postgres and Render Key Value. To deploy it, push this repository to GitHub, create a **Blueprint** in Render, and select the repository. Render generates `WORKBENCH_API_KEY`; copy it from the service environment to sign in at `/workbench`.
+
+This setup is for synthetic data and demonstrations. Render's free web service sleeps when idle, the worker stops with it, Redis queue state is in-memory, uploaded files live in temporary storage, and the free Postgres database expires after 30 days. Large OCR jobs may also exceed the free service's memory. Do not use it for real claims or rely on it to preserve demo data. The bundled worker runs beside the API in one free web service because Render does not offer a free background-worker service.
+
 ## Reproduce Discovery
 
 ```powershell
