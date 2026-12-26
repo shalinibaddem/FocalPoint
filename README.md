@@ -109,14 +109,16 @@ while the brief defines `approve` as payment in full.
 
 | Area | Status |
 |---|---|
-| Async upload/evaluator hook, durable progress and retries | Working; exact evaluator status/result response contract preserved |
+| Async upload/evaluator hook, durable progress and retries | Working; officer and evaluator uploads enter the queue, workbench polls visible progress, and exact evaluator status/result response contract is preserved |
 | Page-aware PDF/image extraction and page references | Partial; heuristic classification, source pages present, bounding boxes not populated |
 | Deterministic policy rules and clause citations | Partial; discovered-rule slice only, uncertain cases route to `query` |
 | Duplicate/date/total/identity quality signals | Partial; exact hashes and conservative text checks, no near-duplicate image detection |
-| Officer workbench | Partial; browser queue/detail, source document preview, shared bearer-key API protection, and audit events. No SSO or per-user authorization |
+| Officer workbench | Partial; browser queue/detail, protected multi-file claim upload, source document preview, shared bearer-key API protection, and machine/human decision audit events. No SSO or per-user authorization |
 | SOAP | Partial; policy lookup and officer decision submission with stable request IDs and status reconciliation; production core idempotency still needs verification |
 | M7/M7b change request | Not implemented; exact portal requirements and examples have not been supplied |
 | India residency | Deployment requirement documented; local SQLite/filesystem are for development only |
+| G1 reproducible evals | Partial; field/decision/payable metrics exist; worker stage timings are recorded, model inference cost is zero for the current local pipeline, and infrastructure cost is not estimated |
+| G2 audit trail | Partial; automated recommendations and officer actions are recorded; trusted individual identity still needs SSO or an identity provider |
 
 ## Environment configuration
 
@@ -124,13 +126,14 @@ Copy `.env.example` to `.env` for local development and replace placeholders usi
 
 ## Officer workbench
 
-- Open `/workbench` after starting the API. Enter the configured bearer key to load the queue and review claims.
+- Open `/workbench` after starting the API. Enter the configured bearer key to load the queue and review claims. The New claim form accepts multiple PDF/JPG/PNG files and queues processing.
 - `GET /api/claims` lists recent claims; `GET /api/claims/{claim_id}` returns extraction evidence, adjudication, core status and audit history.
 - `GET /api/metrics` reports total claims, status counts and average observed turnaround.
-- `GET /api/claims/{claim_id}/documents` and `/documents/{filename}` expose stored inputs only with the bearer key. The browser supports PDF page navigation and photo preview; exact OCR bounding-box highlights are not implemented.
+- Each completed claim's adjudication record includes document storage, extraction, adjudication and total worker durations. Current model inference cost is recorded as ₹0 because no hosted LLM/vision API is called; infrastructure cost is outside this estimate.
+- `GET /api/claims/{claim_id}/documents` and `/documents/{filename}` expose stored inputs only with the bearer key. The browser supports PDF page navigation, photo preview, field/line-item links to source pages, and automatic progress refresh; exact OCR bounding-box highlights are not implemented.
 - `POST /api/claims/{claim_id}/actions` records approve/reject/query/override with a mandatory reason and actor. Overrides require decision and amount. Authorized actions are submitted to SOAP when credentials are configured; ambiguous failures stay `needs_reconciliation` and a repeated action checks core status before resubmission.
 
-The shared bearer key is not per-user identity or role-based authorization; `performed_by` is currently supplied by the client. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
+The shared bearer key is not per-user identity or role-based authorization; `performed_by` is currently supplied by the client. Automated recommendation events are recorded with the rule/policy outcome, then human actions are appended separately. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
 
 ## Test and evaluation status
 

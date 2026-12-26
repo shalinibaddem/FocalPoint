@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse, RedirectResponse
 import hashlib
 import hmac
@@ -42,10 +42,12 @@ def require_workbench_auth(authorization: str | None = Header(default=None)) -> 
 
 
 def _document_summary(document: StoredDocument) -> dict:
-    source_path = document.source_url.split("?", 1)[0].replace("\\", "/")
+    # Extraction references the stored path's basename, which includes the
+    # content hash added by SecureFileStorage. Use that same name for matching.
+    stored_filename = Path(document.stored_path).name
     return {
-        "filename": Path(document.stored_path).name,
-        "source_file": source_path.rsplit("/", 1)[-1],
+        "filename": stored_filename,
+        "source_file": stored_filename,
         "sha256": document.sha256,
         "byte_size": document.byte_size,
     }
@@ -127,6 +129,93 @@ def submit_eval_claim(payload: ClaimDocument) -> dict:
 
     status_url = f"/api/eval/claims/{payload.claim_id}/status"
     return {"status_url": status_url}
+
+
+@app.post("/api/claims", dependencies=[Depends(require_workbench_auth)])
+async def upload_claim(
+    claim_id: str = Form(min_length=1, max_length=128),
+    policy_number: str = Form(min_length=1, max_length=128),
+    files: list[UploadFile] = File(min_length=1),
+) -> dict:
+    """Accept officer uploads and enqueue the same async pipeline as eval claims."""
+    if len(files) > 20:
+        raise HTTPException(status_code=413, detail="Upload up to 20 documents per claim")
+
+    allowed_extensions = {".pdf", ".jpg", ".jpeg", ".png"}
+    storage_root = Path(get_settings().storage_root).resolve()
+    claim_dir = (storage_root / claim_id).resolve()
+    if not claim_dir.is_relative_to(storage_root):
+        raise HTTPException(status_code=422, detail="Invalid claim ID")
+
+    db = SessionLocal()
+    saved_paths: list[Path] = []
+    try:
+        existing = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one_or_none()
+        if existing is not None:
+            raise HTTPException(status_code=409, detail="Claim ID already exists")
+
+        claim_dir.mkdir(parents=True, exist_ok=True)
+        source_paths: list[str] = []
+        seen_digests: set[str] = set()
+        for upload in files:
+            original_name = Path(upload.filename or "document").name
+            extension = Path(original_name).suffix.lower()
+            if extension not in allowed_extensions:
+                raise HTTPException(status_code=415, detail=f"Unsupported file type: {original_name}")
+            content = await upload.read(25 * 1024 * 1024 + 1)
+            if not content:
+                raise HTTPException(status_code=422, detail=f"Empty file: {original_name}")
+            if len(content) > 25 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail=f"File exceeds 25 MB: {original_name}")
+            digest = hashlib.sha256(content).hexdigest()
+            if digest in seen_digests:
+                continue
+            seen_digests.add(digest)
+            destination = claim_dir / f"{digest[:16]}_{original_name}"
+            destination.write_bytes(content)
+            saved_paths.append(destination)
+            source_paths.append(str(destination))
+            db.add(StoredDocument(
+                claim_id=claim_id,
+                source_url=str(destination),
+                stored_path=str(destination),
+                sha256=digest,
+                byte_size=len(content),
+            ))
+
+        db.add(ClaimJob(
+            claim_id=claim_id,
+            policy_number=policy_number,
+            status="queued",
+            progress_stage="queued",
+            progress_percent=0,
+            progress_message="Waiting to process uploaded documents",
+        ))
+        db.commit()
+    except Exception:
+        db.rollback()
+        for path in saved_paths:
+            path.unlink(missing_ok=True)
+        raise
+    finally:
+        db.close()
+
+    try:
+        process_claim_job.delay(claim_id, policy_number, source_paths)
+    except Exception as exc:
+        db = SessionLocal()
+        try:
+            job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one()
+            job.status = "failed"
+            job.error = f"Queue dispatch failed: {type(exc).__name__}"
+            job.progress_stage = "queue_failed"
+            job.progress_message = "Unable to enqueue claim for processing"
+            db.commit()
+        finally:
+            db.close()
+        raise HTTPException(status_code=503, detail="Claim processing queue unavailable") from exc
+
+    return {"claim_id": claim_id, "status": "queued"}
 
 
 def get_claim_status(claim_id: str) -> dict:
