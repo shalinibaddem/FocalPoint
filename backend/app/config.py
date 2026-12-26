@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     soap_username: str = ""
     soap_password: str = ""
     workbench_api_key: str = ""
+    officer_api_keys_json: str = "{}"
+    infrastructure_cost_inr_per_hour: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

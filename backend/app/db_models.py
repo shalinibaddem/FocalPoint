@@ -35,6 +35,7 @@ class StoredDocument(Base):
     source_url: Mapped[str] = mapped_column(Text)
     stored_path: Mapped[str] = mapped_column(Text)
     sha256: Mapped[str] = mapped_column(String(64), index=True)
+    visual_hash: Mapped[str | None] = mapped_column(String(16), nullable=True, index=True)
     byte_size: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 

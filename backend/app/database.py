@@ -20,6 +20,7 @@ SessionLocal = sessionmaker(bind=engine, expire_on_commit=False)
 def init_db() -> None:
     Base.metadata.create_all(bind=engine)
     columns = {column["name"] for column in inspect(engine).get_columns("claim_jobs")}
+    document_columns = {column["name"] for column in inspect(engine).get_columns("stored_documents")}
     additions = {
         "extraction_json": "JSON",
         "adjudication_json": "JSON",
@@ -33,6 +34,8 @@ def init_db() -> None:
         for name, sql_type in additions.items():
             if name not in columns:
                 connection.exec_driver_sql(f"ALTER TABLE claim_jobs ADD COLUMN {name} {sql_type}")
+        if "visual_hash" not in document_columns:
+            connection.exec_driver_sql("ALTER TABLE stored_documents ADD COLUMN visual_hash VARCHAR(16)")
 
 
 def get_db():

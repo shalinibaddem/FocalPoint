@@ -40,7 +40,7 @@ The repository's local SQLite and filesystem defaults are for development and do
 
 - Slow document processing runs outside the API request in Celery tasks. Job stages and outcomes are persisted; transient failures receive bounded retries and permanent failures become `failed`.
 - Policy arithmetic uses `Decimal` and supported discovered rules. Missing policy facts or ambiguous waiting-period/exclusion conditions route to officer review rather than an invented automatic answer.
-- OCR, page classification and line-item parsing are heuristic. Bounding boxes and near-duplicate image detection are not implemented; fraud signals are evidence for review, not fraud findings.
-- Officer routes use a shared bearer API key. It is not per-user identity or role-based access. `performed_by` is client-supplied; production use requires client SSO/identity and trusted actor attribution.
+- OCR, page classification and line-item parsing are heuristic. OCR bounding boxes are not retained. Exact file hashes and conservative 64-bit difference-hash image matches across claims are recorded; near-image matches are review candidates, not fraud findings.
+- Officer routes accept the administrator bearer key or configured per-officer bearer keys. Audit actor IDs come from the authenticated key and ignore client-supplied identity. This does not provide SSO or role-based access; production use still requires client identity integration.
 - SOAP actions use a persisted stable `RequestId`. Ambiguous outcomes are reconciled before resubmission. Core-side idempotency and live sandbox behavior still require deployment verification.
 - M7/M7b is not implemented because its exact claim type, rule details and evaluation examples have not been supplied.
