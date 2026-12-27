@@ -67,6 +67,12 @@ docker compose up --build
 
 Production PostgreSQL, Redis, storage and backups must be located in India-region infrastructure.
 
+## Free demo deployment on Render
+
+`render.yaml` defines a free demo stack with the API, a single-process Celery worker, Render Postgres and Render Key Value. To deploy it, push this repository to GitHub, create a **Blueprint** in Render, and select the repository. Render generates `WORKBENCH_API_KEY`; copy it from the service environment to sign in at `/workbench`.
+
+This setup is for synthetic data and demonstrations. Render's free web service sleeps when idle, the worker stops with it, Redis queue state is in-memory, uploaded files live in temporary storage, and the free Postgres database expires after 30 days. Large OCR jobs may also exceed the free service's memory. Do not use it for real claims or rely on it to preserve demo data. The bundled worker runs beside the API in one free web service because Render does not offer a free background-worker service.
+
 ## Reproduce Discovery
 
 ```powershell
@@ -97,6 +103,7 @@ while the brief defines `approve` as payment in full.
 - `docs/vertical_slice.md`
 - `docs/rollout.md`
 - `docs/day1_deliverable.md`
+- `docs/oci-deployment.md` — India-hosted OCI free-tier deployment attempt and current capacity blocker
 - `docs/e2e_test_coverage.md` — claims officer user story, journey, automated scenario coverage, and latest test execution record
 
 ## Current feature status
@@ -104,15 +111,15 @@ while the brief defines `approve` as payment in full.
 | Area | Status |
 |---|---|
 | Async upload/evaluator hook, durable progress and retries | Working; officer and evaluator uploads enter the queue, workbench polls visible progress, and exact evaluator status/result response contract is preserved |
-| Page-aware PDF/image extraction and page references | Partial; heuristic classification, source pages present, bounding boxes not populated |
-| Deterministic policy rules and clause citations | Partial; discovered-rule slice only, uncertain cases route to `query` |
-| Duplicate/date/total/identity quality signals | Partial; exact hashes and conservative text checks, no near-duplicate image detection |
-| Officer workbench | Partial; browser queue/detail, protected multi-file claim upload, source document preview, shared bearer-key API protection, and machine/human decision audit events. No SSO or per-user authorization |
-| SOAP | Partial; policy lookup and officer decision submission with stable request IDs and status reconciliation; production core idempotency still needs verification |
-| M7/M7b change request | Not implemented; exact portal requirements and examples have not been supplied |
-| India residency | Deployment requirement documented; local SQLite/filesystem are for development only |
-| G1 reproducible evals | Partial; field/decision/payable metrics exist; worker stage timings are recorded, model inference cost is zero for the current local pipeline, and infrastructure cost is not estimated |
-| G2 audit trail | Partial; automated recommendations and officer actions are recorded; trusted individual identity still needs SSO or an identity provider |
+| M2 ingestion and extraction | Implemented; multi-file upload, asynchronous progress/retries, page classification, structured fields, line items, and source-document/page references. OCR/extraction remains heuristic and handwritten Hindi is not supported |
+| M3 adjudication | Partial; deterministic rules and source-clause citations cover supplied policy wording. LLM clause interpretation is not enabled because no India-resident inference endpoint/credentials are configured |
+| M4 fraud and quality signals | Implemented for exact cross-claim file duplicates, near-duplicate image review candidates, impossible dates, conservative total mismatches, and cross-document name/age disagreement. Visual similarity is a review signal, not proof of fraud |
+| M5 officer workbench | Implemented; queue, claim review, multi-file upload, source previews/page links, reasoned actions, and turnaround metrics. OCR bounding-box highlights are not available |
+| M6 SOAP core adapter | Implemented and sandbox operations/session behavior discovered; live decision submission and idempotency still require client credentials and deployment-side verification |
+| M7 change request | Blocked; the portal’s exact new claim type, co-pay rule, and expected cases are not in the repository or open browser tabs |
+| M1 India residency | Partial; rollout/residency plan is documented and OCI Hyderabad is confirmed as the tenancy home region, but A1 Always Free host capacity was unavailable at deployment time. The live Render app, database, and queue remain in Oregon; do not use real claims there |
+| G1 reproducible evals | Partial; field/decision/payable metrics and queue, document, extraction, adjudication, worker, and submission-to-ready timings are recorded per claim. Worker infrastructure cost is an explicitly scoped estimate only when an hourly rate is configured; full shared-service cost allocation and a computed gold-set report remain unavailable |
+| G2 audit trail | Implemented; automated recommendations and officer actions are recorded. Human actor now comes from the authenticated bearer credential; optional per-officer keys are configurable with `OFFICER_API_KEYS_JSON` |
 
 ## Environment configuration
 
@@ -123,11 +130,13 @@ Copy `.env.example` to `.env` for local development and replace placeholders usi
 - Open `/workbench` after starting the API. Enter the configured bearer key to load the queue and review claims. The New claim form accepts multiple PDF/JPG/PNG files and queues processing.
 - `GET /api/claims` lists recent claims; `GET /api/claims/{claim_id}` returns extraction evidence, adjudication, core status and audit history.
 - `GET /api/metrics` reports total claims, status counts and average observed turnaround.
-- Each completed claim's adjudication record includes document storage, extraction, adjudication and total worker durations. Current model inference cost is recorded as ₹0 because no hosted LLM/vision API is called; infrastructure cost is outside this estimate.
+- Each completed claim's adjudication record includes queue wait, document storage, extraction, adjudication, worker, and submission-to-ready durations. Current model inference cost is recorded as ₹0 because no hosted LLM/vision API is called; infrastructure cost is outside this estimate unless a worker rate is configured.
 - `GET /api/claims/{claim_id}/documents` and `/documents/{filename}` expose stored inputs only with the bearer key. The browser supports PDF page navigation, photo preview, field/line-item links to source pages, and automatic progress refresh; exact OCR bounding-box highlights are not implemented.
 - `POST /api/claims/{claim_id}/actions` records approve/reject/query/override with a mandatory reason and actor. Overrides require decision and amount. Authorized actions are submitted to SOAP when credentials are configured; ambiguous failures stay `needs_reconciliation` and a repeated action checks core status before resubmission.
+- `GET /api/session` returns the authenticated actor ID. `WORKBENCH_API_KEY` identifies the administrator; optional `OFFICER_API_KEYS_JSON` maps named officer IDs to individual bearer keys. The action endpoint ignores any client-supplied actor value and audits the authenticated identity.
+- `INFRASTRUCTURE_COST_INR_PER_HOUR` enables an explicitly scoped worker elapsed-time estimate. It excludes idle capacity and shared API/database/queue/storage/network expenses, so it is not a full cost-per-claim figure.
 
-The shared bearer key is not per-user identity or role-based authorization; `performed_by` is currently supplied by the client. Automated recommendation events are recorded with the rule/policy outcome, then human actions are appended separately. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
+Automated recommendation events are recorded with the rule/policy outcome, then human actions are appended separately. Named bearer keys establish an authenticated actor but do not replace client SSO or role-based authorization. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
 
 ## Test and evaluation status
 
@@ -136,7 +145,7 @@ Run all tests with the command in Setup/Reproduce Discovery. The latest measured
 ## AI usage log
 
 - AI coding assistance was used to inspect the repository, implement workbench/API changes, draft regression tests, and update architecture and setup documentation.
-- Verification performed: the full pytest suite passed **45 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
+- Verification performed: the full pytest suite passed **46 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
 
 ## Metrics
 

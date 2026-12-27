@@ -4,9 +4,11 @@ import re
 from datetime import date
 from difflib import SequenceMatcher
 from decimal import Decimal
+from io import BytesIO
 from pathlib import Path
 
 import fitz
+from PIL import Image, ImageOps
 
 from backend.app.models import (
     ExtractedFieldEvidence,
@@ -18,6 +20,8 @@ from backend.app.models import (
 
 
 _RAPID_OCR = None
+_OCR_MAX_DIMENSION = 1800
+_OCR_MAX_SOURCE_PIXELS = 100_000_000
 
 
 def _ocr_engine():
@@ -29,7 +33,18 @@ def _ocr_engine():
 
 
 def _ocr_bytes(content: bytes) -> str:
-    result = _ocr_engine()(content)
+    # Keep OCR memory bounded for large phone photos and scanned PDF pages.
+    # Original documents remain untouched in storage for officer review.
+    with Image.open(BytesIO(content)) as source:
+        if source.width * source.height > _OCR_MAX_SOURCE_PIXELS:
+            raise ValueError("Image is too large to OCR safely")
+        source.draft("RGB", (_OCR_MAX_DIMENSION, _OCR_MAX_DIMENSION))
+        image = ImageOps.exif_transpose(source).convert("RGB")
+        image.thumbnail((_OCR_MAX_DIMENSION, _OCR_MAX_DIMENSION), Image.Resampling.LANCZOS)
+        encoded = BytesIO()
+        image.save(encoded, format="JPEG", quality=88)
+        ocr_content = encoded.getvalue()
+    result = _ocr_engine()(ocr_content)
     if not result or not result[0]:
         return ""
     return " | ".join(str(item[1]) for item in result[0])
@@ -97,7 +112,12 @@ def _money(text: str) -> Decimal | None:
 
 def _normalize_name_candidate(value: str) -> str | None:
     # OCR often joins a name to the next field (for example, "VenkatPillaiCollected").
-    value = re.split(r"\b(?:Age|DOB|Collected|Policy|Diagnosis|Date|Sex|IP\s*No)\b", value, maxsplit=1, flags=re.I)[0]
+    value = re.split(
+        r"(?i:\b(?:Age|DOB|Collected|Policy|Diagnosis|Date|Sex|IP\s*No)\b)"
+        r"|(?<=[a-z])(?:Age|DOB|Collected|Policy|Diagnosis|Date|Sex|IP\s*No)\b",
+        value,
+        maxsplit=1,
+    )[0]
     value = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", value)
     value = re.sub(r"\s+", " ", value).strip(" .:-|")
     if not re.fullmatch(r"[A-Za-z][A-Za-z .'-]{2,60}", value):
@@ -238,8 +258,9 @@ def _identity_values(pages: list[PageExtraction]) -> tuple[list[tuple[str, PageE
     for page in pages:
         for match in re.finditer(r"\b(?:patient|member|insured|name)\s*[:|]\s*([A-Za-z][A-Za-z .'-]{2,60})", page.text, re.I):
             name = re.sub(r"\s+", " ", match.group(1)).strip(" .:-")
-            if name and len(name.split()) >= 2:
-                names.append((name, page))
+            normalized_name = _normalize_name_candidate(name)
+            if normalized_name:
+                names.append((normalized_name, page))
         for match in re.finditer(r"\b(?:age|age of patient)\s*[:|]\s*(\d{1,3})\s*(?:years?|yrs?)?\b", page.text, re.I):
             age = int(match.group(1))
             if 0 < age <= 120:

@@ -92,6 +92,7 @@ def test_worker_uses_core_plan_persists_adjudication_and_preserves_result_contra
         soap_username="sandbox",
         soap_password="test-only",
         soap_endpoint="https://soap.example.test",
+        infrastructure_cost_inr_per_hour="",
     ))
     monkeypatch.setattr("backend.app.worker.SecureFileStorage.store_url", lambda *_args: (
         tmp_path / "bill.pdf", "a" * 64, 10
@@ -144,7 +145,8 @@ def test_worker_without_soap_configuration_returns_query_with_contract_unchanged
     tmp_path, monkeypatch, worker_database
 ) -> None:
     monkeypatch.setattr("backend.app.worker.get_settings", lambda: SimpleNamespace(
-        storage_root=str(tmp_path / "uploads"), soap_username="", soap_password=""
+        storage_root=str(tmp_path / "uploads"), soap_username="", soap_password="",
+        infrastructure_cost_inr_per_hour="",
     ))
     monkeypatch.setattr("backend.app.worker.SecureFileStorage.store_url", lambda *_args: (
         tmp_path / "bill.pdf", "b" * 64, 10
@@ -173,6 +175,7 @@ def test_worker_retries_transient_soap_failure_and_persists_retry_state(
         soap_username="sandbox",
         soap_password="test-only",
         soap_endpoint="https://soap.example.test",
+        infrastructure_cost_inr_per_hour="",
     ))
     monkeypatch.setattr("backend.app.worker.SecureFileStorage.store_url", lambda *_args: (
         tmp_path / "bill.pdf", "c" * 64, 10
@@ -216,7 +219,8 @@ def test_worker_detects_exact_duplicate_file_from_prior_claim(
     from backend.app.db_models import StoredDocument
 
     monkeypatch.setattr("backend.app.worker.get_settings", lambda: SimpleNamespace(
-        storage_root=str(tmp_path / "uploads"), soap_username="", soap_password=""
+        storage_root=str(tmp_path / "uploads"), soap_username="", soap_password="",
+        infrastructure_cost_inr_per_hour="",
     ))
     monkeypatch.setattr("backend.app.worker.SecureFileStorage.store_url", lambda *_args: (
         tmp_path / "duplicate.pdf", "d" * 64, 10
@@ -248,6 +252,7 @@ def test_worker_detects_exact_duplicate_file_from_prior_claim(
         "source_file": "duplicate.pdf",
         "matching_claim_id": "CLM_PRIOR",
         "sha256": "d" * 64,
+        "match_type": "exact_file_hash",
     }]
     assert "duplicate_bill" in result["fraud_flags"]
     with worker_database() as db:

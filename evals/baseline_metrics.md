@@ -19,7 +19,7 @@
 | Field F1 | Pending | Exact normalized match for each required extraction field |
 | Decision accuracy | Pending | Correct predictions / 20 gold claims |
 | Payable MAE | Pending | Mean absolute predicted-versus-gold payable amount |
-| Evaluation-hook latency | Pending | POST-to-queued and queued-to-ready timing per claim |
+| Evaluation-hook latency | Recorded per claim | Queue wait, document storage, extraction, policy lookup/adjudication, total worker, and submission-to-ready durations are included in each completed claim's `adjudication.processing_metrics`; aggregate baseline report remains pending |
 
 ## Scope Note
 

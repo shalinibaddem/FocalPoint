@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from backend.app.celery_app import celery_app
 from backend.app.adjudication import adjudicate_claim
 from backend.app.database import SessionLocal
 from backend.app.db_models import AuditEvent, ClaimJob, StoredDocument
+from backend.app.image_hash import difference_hash, hash_distance
 from backend.app.storage import SecureFileStorage
 from backend.app.config import get_settings
 from backend.app.extraction import extract_from_paths
@@ -40,6 +42,7 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
     storage = SecureFileStorage(get_settings().storage_root)
     try:
         job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one()
+        submitted_at = job.created_at
         job.status = "processing"
         job.retry_count = self.request.retries + 1
         job.error = None
@@ -53,6 +56,7 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         for index, source_url in enumerate(files):
             path, digest, byte_size = storage.store_url(claim_id, source_url)
             stored_paths.append(path)
+            visual_hash = difference_hash(path.read_bytes()) if path.suffix.lower() in {".jpg", ".jpeg", ".png"} else None
             prior_document = db.query(StoredDocument).filter(
                 StoredDocument.sha256 == digest,
                 StoredDocument.claim_id != claim_id,
@@ -62,7 +66,26 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
                     "source_file": path.name,
                     "matching_claim_id": prior_document.claim_id,
                     "sha256": digest,
+                    "match_type": "exact_file_hash",
                 })
+            elif visual_hash:
+                prior_images = db.query(StoredDocument).filter(
+                    StoredDocument.visual_hash.is_not(None),
+                    StoredDocument.claim_id != claim_id,
+                ).all()
+                closest = min(
+                    ((hash_distance(visual_hash, prior.visual_hash), prior) for prior in prior_images),
+                    default=None,
+                    key=lambda pair: pair[0],
+                )
+                if closest and 0 < closest[0] <= 3:
+                    distance, prior = closest
+                    duplicate_files.append({
+                        "source_file": path.name,
+                        "matching_claim_id": prior.claim_id,
+                        "visual_hash_distance": distance,
+                        "match_type": "near_duplicate_image_review_candidate",
+                    })
             existing_document = db.query(StoredDocument).filter(
                 StoredDocument.claim_id == claim_id,
                 StoredDocument.sha256 == digest,
@@ -73,6 +96,7 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
                     source_url=source_url,
                     stored_path=str(path),
                     sha256=digest,
+                    visual_hash=visual_hash,
                     byte_size=byte_size,
                 ))
             percent = 10 + int(40 * (index + 1) / max(len(files), 1))
@@ -131,13 +155,31 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
             result["decision"] = "query"
             result["payable_amount"] = Decimal("0.00")
         adjudication_seconds = time.perf_counter() - adjudication_started
+        configured_hourly_cost = settings.infrastructure_cost_inr_per_hour.strip()
+        estimated_worker_cost: str | None = None
+        if configured_hourly_cost:
+            try:
+                hourly_cost = Decimal(configured_hourly_cost)
+                if hourly_cost >= 0:
+                    estimated_worker_cost = str(
+                        (hourly_cost * Decimal(str(time.perf_counter() - task_started)) / Decimal("3600"))
+                        .quantize(Decimal("0.01"))
+                    )
+            except Exception:
+                estimated_worker_cost = None
         processing_metrics = {
+            "queue_wait_seconds": round(max(0.0, (datetime.utcnow() - submitted_at).total_seconds()), 4),
             "document_storage_seconds": round(download_seconds, 4),
             "classification_and_extraction_seconds": round(extraction_seconds, 4),
             "policy_lookup_and_adjudication_seconds": round(adjudication_seconds, 4),
             "total_worker_seconds": round(time.perf_counter() - task_started, 4),
+            "submission_to_ready_seconds": round(max(0.0, (datetime.utcnow() - submitted_at).total_seconds()), 4),
             "model_inference_cost_inr": "0.00",
             "model_inference_cost_scope": "No hosted LLM or vision API is currently called; infrastructure cost is not included.",
+            "estimated_worker_infrastructure_cost_inr": estimated_worker_cost,
+            "infrastructure_cost_rate_inr_per_hour": configured_hourly_cost or None,
+            "infrastructure_cost_scope": "Worker elapsed-time estimate only; excludes API, database, queue, storage, network and idle capacity.",
+            "cost_estimate_status": "configured_estimate" if estimated_worker_cost is not None else "infrastructure_rate_not_configured",
         }
         adjudication["processing_metrics"] = processing_metrics
         job.status = "ready"

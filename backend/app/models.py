@@ -108,4 +108,6 @@ class OfficerActionRequest(BaseModel):
     decision: Literal["approve", "partial", "reject", "query"] | None = None
     payable_amount: Decimal | None = Field(default=None, ge=0)
     reason: str = Field(min_length=3, max_length=2000)
-    performed_by: str = Field(min_length=1, max_length=128)
+    # Retained for backwards compatibility. The API ignores this value and
+    # records the authenticated actor resolved from the bearer credential.
+    performed_by: str | None = Field(default=None, max_length=128)

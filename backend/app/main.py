@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from pathlib import Path
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 import hashlib
 import hmac
 from statistics import mean
@@ -12,6 +13,7 @@ from statistics import mean
 from backend.app.config import get_settings
 from backend.app.database import SessionLocal, init_db
 from backend.app.db_models import AuditEvent, ClaimJob, StoredDocument
+from backend.app.image_hash import difference_hash
 from backend.app.models import (
     ClaimDocument,
     ClaimStatusResponse,
@@ -26,14 +28,30 @@ from backend.integrations.soap_adapter import SoapAdapter
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.5.0")
 
+@app.get("/", include_in_schema=False)
+def home() -> RedirectResponse:
+    return RedirectResponse(url="/workbench", status_code=307)
 
-def require_workbench_auth(authorization: str | None = Header(default=None)) -> None:
-    configured_key = get_settings().workbench_api_key
-    if not configured_key:
-        raise HTTPException(status_code=503, detail="Workbench authentication is not configured")
+
+def require_workbench_auth(authorization: str | None = Header(default=None)) -> str:
+    current_settings = get_settings()
+    configured_key = current_settings.workbench_api_key
+    try:
+        officers = json.loads(current_settings.officer_api_keys_json or "{}")
+    except json.JSONDecodeError:
+        officers = {}
+    if not isinstance(officers, dict):
+        officers = {}
     supplied_key = authorization.removeprefix("Bearer ") if authorization and authorization.startswith("Bearer ") else ""
-    if not hmac.compare_digest(supplied_key, configured_key):
-        raise HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"})
+    if not configured_key and not officers:
+        raise HTTPException(status_code=503, detail="Workbench authentication is not configured")
+    if configured_key and supplied_key and hmac.compare_digest(supplied_key, configured_key):
+        return "workbench-admin"
+    for actor, api_key in officers.items():
+        if (isinstance(actor, str) and actor.strip() and isinstance(api_key, str) and api_key
+                and supplied_key and hmac.compare_digest(supplied_key, api_key)):
+            return actor
+    raise HTTPException(status_code=401, detail="Unauthorized", headers={"WWW-Authenticate": "Bearer"})
 
 
 def _document_summary(document: StoredDocument) -> dict:
@@ -56,6 +74,11 @@ def startup() -> None:
 @app.get("/health", response_model=HealthResponse)
 def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/api/session")
+def current_session(actor: str = Depends(require_workbench_auth)) -> dict:
+    return {"actor": actor}
 
 
 @app.get("/ready", response_model=ReadinessResponse)
@@ -175,6 +198,7 @@ async def upload_claim(
                 source_url=str(destination),
                 stored_path=str(destination),
                 sha256=digest,
+                visual_hash=difference_hash(content) if extension in {".jpg", ".jpeg", ".png"} else None,
                 byte_size=len(content),
             ))
 
@@ -309,8 +333,12 @@ def claim_detail(claim_id: str) -> dict:
         db.close()
 
 
-@app.post("/api/claims/{claim_id}/actions", dependencies=[Depends(require_workbench_auth)])
-def record_officer_action(claim_id: str, payload: OfficerActionRequest) -> dict:
+@app.post("/api/claims/{claim_id}/actions")
+def record_officer_action(
+    claim_id: str,
+    payload: OfficerActionRequest,
+    actor: str = Depends(require_workbench_auth),
+) -> dict:
     db = SessionLocal()
     try:
         job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).with_for_update().one_or_none()
@@ -357,7 +385,7 @@ def record_officer_action(claim_id: str, payload: OfficerActionRequest) -> dict:
             "decision": final_decision,
             "payable_amount": str(final_amount),
             "reason": payload.reason,
-            "performed_by": payload.performed_by,
+            "performed_by": actor,
         }
         request_seed = "|".join((claim_id, final_decision, str(final_amount)))
         request_id = hashlib.sha256(request_seed.encode("utf-8")).hexdigest()
@@ -385,7 +413,7 @@ def record_officer_action(claim_id: str, payload: OfficerActionRequest) -> dict:
             previous_value=previous,
             new_value=action_value,
             reason=payload.reason,
-            performed_by=payload.performed_by,
+            performed_by=actor,
         ))
         db.commit()
         policy_number = job.policy_number
