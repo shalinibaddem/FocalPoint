@@ -13,6 +13,7 @@ data/
 *.db
 *.sqlite
 *.sqlite3
+tmp/oci-deploy/
 
 # Editors and OS
 .vscode/

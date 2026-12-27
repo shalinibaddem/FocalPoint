@@ -43,7 +43,7 @@ Command run from the repository root:
 & '.\.venv\Scripts\python.exe' -m pytest -q -p no:cacheprovider
 ```
 
-Result: **45 passed**, 3 deprecation warnings, in 58.80 seconds. The warnings concern Starlette's `httpx` test client integration and FastAPI's `on_event` startup hook.
+Result: **46 passed**, 3 deprecation warnings, in 40.89 seconds. The warnings concern Starlette's `httpx` test client integration and FastAPI's `on_event` startup hook. The representative CLM001 extraction case also verifies that OCR-joined `Collected` text is not emitted as a false cross-document name mismatch.
 
 ## Coverage boundary
 

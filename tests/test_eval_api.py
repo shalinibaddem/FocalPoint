@@ -27,7 +27,7 @@ def workbench_database(tmp_path, monkeypatch):
     monkeypatch.setattr("backend.app.main.SessionLocal", session_factory)
     monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
         workbench_api_key="test-key", soap_username="", soap_password="", soap_endpoint="",
-        storage_root=str(tmp_path / "uploads"),
+        storage_root=str(tmp_path / "uploads"), officer_api_keys_json="{}",
     ))
     with session_factory() as db:
         db.add(ClaimJob(
@@ -228,7 +228,7 @@ def test_workbench_override_requires_amount_and_logs_reason(workbench_database) 
     assert detail.json()["officer_action"]["payable_amount"] == "850.00"
     assert len(detail.json()["audit"]) == 1
     assert detail.json()["audit"][0]["reason"] == "Corrected based on final bill"
-    assert detail.json()["audit"][0]["performed_by"] == "officer-1"
+    assert detail.json()["audit"][0]["performed_by"] == "workbench-admin"
 
 
 def test_workbench_rejects_actions_before_processing_is_ready(workbench_database) -> None:
@@ -247,7 +247,7 @@ def test_officer_action_submits_once_with_stable_soap_idempotency_key(
 ) -> None:
     monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
         workbench_api_key="test-key", soap_username="sandbox", soap_password="test-only",
-        soap_endpoint="https://soap.example.test",
+        soap_endpoint="https://soap.example.test", officer_api_keys_json="{}",
     ))
     submissions = []
 
@@ -282,7 +282,7 @@ def test_officer_action_submits_once_with_stable_soap_idempotency_key(
 def test_ambiguous_soap_retry_reconciles_before_resubmitting(workbench_database, monkeypatch) -> None:
     monkeypatch.setattr("backend.app.main.get_settings", lambda: SimpleNamespace(
         workbench_api_key="test-key", soap_username="sandbox", soap_password="test-only",
-        soap_endpoint="https://soap.example.test",
+        soap_endpoint="https://soap.example.test", officer_api_keys_json="{}",
     ))
     calls = {"submit": 0, "status": 0}
 

@@ -103,6 +103,7 @@ while the brief defines `approve` as payment in full.
 - `docs/vertical_slice.md`
 - `docs/rollout.md`
 - `docs/day1_deliverable.md`
+- `docs/oci-deployment.md` — India-hosted OCI free-tier deployment attempt and current capacity blocker
 - `docs/e2e_test_coverage.md` — claims officer user story, journey, automated scenario coverage, and latest test execution record
 
 ## Current feature status
@@ -116,7 +117,7 @@ while the brief defines `approve` as payment in full.
 | M5 officer workbench | Implemented; queue, claim review, multi-file upload, source previews/page links, reasoned actions, and turnaround metrics. OCR bounding-box highlights are not available |
 | M6 SOAP core adapter | Implemented and sandbox operations/session behavior discovered; live decision submission and idempotency still require client credentials and deployment-side verification |
 | M7 change request | Blocked; the portal’s exact new claim type, co-pay rule, and expected cases are not in the repository or open browser tabs |
-| M1 India residency | Blocked on hosting platform; the live Render app, database, and queue are in Oregon. Render’s supported regions do not include India; migrate to client-approved India infrastructure before real data |
+| M1 India residency | Partial; rollout/residency plan is documented and OCI Hyderabad is confirmed as the tenancy home region, but A1 Always Free host capacity was unavailable at deployment time. The live Render app, database, and queue remain in Oregon; do not use real claims there |
 | G1 reproducible evals | Partial; field/decision/payable metrics and queue, document, extraction, adjudication, worker, and submission-to-ready timings are recorded per claim. Worker infrastructure cost is an explicitly scoped estimate only when an hourly rate is configured; full shared-service cost allocation and a computed gold-set report remain unavailable |
 | G2 audit trail | Implemented; automated recommendations and officer actions are recorded. Human actor now comes from the authenticated bearer credential; optional per-officer keys are configurable with `OFFICER_API_KEYS_JSON` |
 
@@ -144,7 +145,7 @@ Run all tests with the command in Setup/Reproduce Discovery. The latest measured
 ## AI usage log
 
 - AI coding assistance was used to inspect the repository, implement workbench/API changes, draft regression tests, and update architecture and setup documentation.
-- Verification performed: the full pytest suite passed **45 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
+- Verification performed: the full pytest suite passed **46 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
 
 ## Metrics
 

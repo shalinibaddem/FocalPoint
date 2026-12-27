@@ -101,8 +101,8 @@ def test_extracted_values_and_line_items_include_source_pages(tmp_path) -> None:
     assert all(page["text"] == "" for page in extraction["pages"])
 
 
-def test_claim_fields_normalize_ocr_name_spacing_and_icd_suffix() -> None:
-    fields = extract_claim_fields(["Patient: LalithaBhatt\nDiagnosis: Typhoid fever (A01 0)"])
+def test_claim_fields_normalize_ocr_name_spacing_joined_label_and_icd_suffix() -> None:
+    fields = extract_claim_fields(["Patient: LalithaBhattCollected\nDiagnosis: Typhoid fever (A01 0)"])
 
     assert fields["patient_name"] == "Lalitha Bhatt"
     assert fields["diagnosis"] == "Typhoid fever"
