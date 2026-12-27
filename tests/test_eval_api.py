@@ -53,10 +53,10 @@ def workbench_database(tmp_path, monkeypatch):
 
 def test_health_and_eval_status_contract(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("backend.app.main.settings.storage_root", str(tmp_path))
-    dispatched: list[tuple[str, str, list[str]]] = []
+    dispatched: list[tuple[str, str, list[str], bool | None]] = []
     monkeypatch.setattr(
         "backend.app.main.process_claim_job.delay",
-        lambda claim_id, policy_number, files: dispatched.append((claim_id, policy_number, files)),
+        lambda claim_id, policy_number, files, network=None: dispatched.append((claim_id, policy_number, files, network)),
     )
 
     with TestClient(app) as client:
@@ -71,7 +71,7 @@ def test_health_and_eval_status_contract(tmp_path, monkeypatch) -> None:
             "network": True,
         })
         assert submit.status_code == 200
-        assert dispatched == [("CLM_TEST_001", "STH2400074", [])]
+        assert dispatched == [("CLM_TEST_001", "STH2400074", [], True)]
         body = submit.json()
         assert body["status_url"] == "/api/eval/claims/CLM_TEST_001/status"
 
@@ -80,7 +80,7 @@ def test_health_and_eval_status_contract(tmp_path, monkeypatch) -> None:
         payload = status.json()
         assert payload["status"] in {"queued", "processing", "ready", "failed"}
         if payload["status"] == "ready":
-            assert {"decision", "payable_amount", "fields", "fraud_flags"} <= set(payload["result"])
+            assert {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"} <= set(payload["result"])
 
 
 def test_queue_dispatch_failure_sets_failed_status(tmp_path, monkeypatch) -> None:
@@ -106,13 +106,13 @@ def test_workbench_upload_stores_multiple_files_and_queues_claim(workbench_datab
     dispatched = []
     monkeypatch.setattr(
         "backend.app.main.process_claim_job.delay",
-        lambda claim_id, policy_number, files: dispatched.append((claim_id, policy_number, files)),
+        lambda claim_id, policy_number, files, network=None: dispatched.append((claim_id, policy_number, files, network)),
     )
     with TestClient(app) as client:
         response = client.post(
             "/api/claims",
             headers={"Authorization": "Bearer test-key"},
-            data={"claim_id": "CLM_UPLOAD", "policy_number": "POLICY-1"},
+            data={"claim_id": "CLM_UPLOAD", "policy_number": "POLICY-1", "network": "false"},
             files=[
                 ("files", ("bill.pdf", b"%PDF synthetic", "application/pdf")),
                 ("files", ("id.jpg", b"synthetic image", "image/jpeg")),
@@ -121,7 +121,8 @@ def test_workbench_upload_stores_multiple_files_and_queues_claim(workbench_datab
         assert response.status_code == 200
         assert response.json() == {"claim_id": "CLM_UPLOAD", "status": "queued"}
         assert len(dispatched) == 1
-        assert dispatched[0][:2] == ("CLM_UPLOAD", "POLICY-1")
+        assert dispatched[0][0:2] == ("CLM_UPLOAD", "POLICY-1")
+        assert dispatched[0][3] is False
         assert len(dispatched[0][2]) == 2
         assert all(__import__("pathlib").Path(path).is_file() for path in dispatched[0][2])
         detail = client.get(
@@ -153,10 +154,12 @@ def test_claim_result_keeps_evaluator_field_shape() -> None:
         payable_amount=Decimal("100.00"),
         fields={"patient_name": "Test Patient", "total_billed": Decimal("120.00")},
         fraud_flags=["total_mismatch"],
+        claim_type="daycare",
     )
 
     payload = result.model_dump(mode="json")
-    assert set(payload) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    assert set(payload) == {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"}
+    assert payload["claim_type"] == "daycare"
     assert set(payload["fields"]) == {
         "patient_name", "admission_date", "discharge_date", "diagnosis", "total_billed"
     }
@@ -176,6 +179,7 @@ def test_ready_status_returns_full_evaluator_result_shape(monkeypatch) -> None:
                 "total_billed": "120.00",
             },
             "fraud_flags": [],
+            "claim_type": "daycare",
         },
     })
 
@@ -184,7 +188,8 @@ def test_ready_status_returns_full_evaluator_result_shape(monkeypatch) -> None:
 
     assert response.status_code == 200
     result = response.json()["result"]
-    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"}
+    assert result["claim_type"] == "daycare"
     assert set(result["fields"]) == {
         "patient_name", "admission_date", "discharge_date", "diagnosis", "total_billed"
     }
@@ -204,6 +209,102 @@ def test_workbench_lists_claim_and_returns_source_evidence(workbench_database) -
     assert detail.status_code == 200
     assert detail.json()["extraction"]["fields"][0]["source"]["page"] == 1
     assert detail.json()["adjudication"]["policy_id"] == "STH_FAMILY_FLOATER"
+
+
+def test_officer_can_confirm_unknown_network_status_and_reprocess(workbench_database, tmp_path, monkeypatch) -> None:
+    from backend.app.db_models import StoredDocument
+
+    document = tmp_path / "bill.pdf"
+    document.write_bytes(b"%PDF synthetic")
+    with workbench_database() as db:
+        db.add(StoredDocument(
+            claim_id="CLM_REVIEW", source_url="local", stored_path=str(document),
+            sha256="f" * 64, byte_size=document.stat().st_size,
+        ))
+        db.commit()
+    dispatched = []
+    monkeypatch.setattr(
+        "backend.app.main.process_claim_job.delay",
+        lambda claim_id, policy_number, files, network=None: dispatched.append(
+            (claim_id, policy_number, files, network)
+        ),
+    )
+
+    with TestClient(app) as client:
+        response = client.patch(
+            "/api/claims/CLM_REVIEW/network",
+            headers={"Authorization": "Bearer test-key"},
+            json={"network": False, "reason": "Confirmed outside the Starr hospital directory"},
+        )
+        detail = client.get("/api/claims/CLM_REVIEW", headers={"Authorization": "Bearer test-key"})
+
+    assert response.status_code == 200
+    assert response.json()["network"] is False
+    assert dispatched == [("CLM_REVIEW", "POLICY-REVIEW", [str(document)], False)]
+    assert detail.json()["status"] == "queued"
+    assert detail.json()["audit"][-1]["action"] == "network_status_set"
+    assert detail.json()["audit"][-1]["reason"] == "Confirmed outside the Starr hospital directory"
+
+
+def test_post_cutoff_unknown_network_blocks_officer_decisions(workbench_database) -> None:
+    with workbench_database() as db:
+        job = db.query(ClaimJob).filter_by(claim_id="CLM_REVIEW").one()
+        result = dict(job.result_json)
+        result["fields"] = {**result.get("fields", {}), "admission_date": "2027-01-01"}
+        job.result_json = result
+        db.commit()
+    headers = {"Authorization": "Bearer test-key"}
+    actions = [
+        {"action": "approve", "reason": "Approve recommendation"},
+        {"action": "reject", "reason": "Reject claim"},
+        {"action": "query", "reason": "Request details"},
+        {"action": "override", "decision": "partial", "payable_amount": "850.00", "reason": "Override decision"},
+    ]
+
+    with TestClient(app) as client:
+        responses = [
+            client.post("/api/claims/CLM_REVIEW/actions", json=action, headers=headers)
+            for action in actions
+        ]
+
+    assert all(response.status_code == 409 for response in responses)
+    assert all("Confirm hospital network status" in response.json()["detail"] for response in responses)
+
+
+def test_failed_network_reprocessing_can_retry_only_with_same_status(workbench_database, tmp_path, monkeypatch) -> None:
+    from backend.app.db_models import StoredDocument
+
+    document = tmp_path / "retry.pdf"
+    document.write_bytes(b"%PDF synthetic")
+    with workbench_database() as db:
+        job = db.query(ClaimJob).filter_by(claim_id="CLM_REVIEW").one()
+        job.status = "failed"
+        job.network = False
+        db.add(StoredDocument(
+            claim_id="CLM_REVIEW", source_url="local", stored_path=str(document),
+            sha256="a" * 64, byte_size=document.stat().st_size,
+        ))
+        db.commit()
+    dispatched = []
+    monkeypatch.setattr(
+        "backend.app.main.process_claim_job.delay",
+        lambda claim_id, policy_number, files, network=None: dispatched.append(network),
+    )
+    headers = {"Authorization": "Bearer test-key"}
+
+    with TestClient(app) as client:
+        changed = client.patch(
+            "/api/claims/CLM_REVIEW/network", headers=headers,
+            json={"network": True, "reason": "Retry status mismatch"},
+        )
+        retried = client.patch(
+            "/api/claims/CLM_REVIEW/network", headers=headers,
+            json={"network": False, "reason": "Retry after temporary queue issue"},
+        )
+
+    assert changed.status_code == 409
+    assert retried.status_code == 200
+    assert dispatched == [False]
 
 
 def test_workbench_override_requires_amount_and_logs_reason(workbench_database) -> None:

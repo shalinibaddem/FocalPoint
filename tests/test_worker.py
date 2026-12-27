@@ -126,12 +126,12 @@ def test_worker_uses_core_plan_persists_adjudication_and_preserves_result_contra
     assert policy_calls == ["POLICY-1"]
     assert result["decision"] == "partial"
     assert result["payable_amount"] == Decimal("90.00")
-    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"}
     with worker_database() as db:
         job = db.query(ClaimJob).filter_by(claim_id="CLM_WORKER").one()
         assert job.status == "ready"
         assert job.result_json["decision"] == "partial"
-        assert set(job.result_json) == {"decision", "payable_amount", "fields", "fraud_flags"}
+        assert set(job.result_json) == {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"}
         assert job.adjudication_json["policy_id"] == "STH_FAMILY_FLOATER"
         assert job.adjudication_json["processing_metrics"]["total_worker_seconds"] >= 0
         assert job.adjudication_json["processing_metrics"]["model_inference_cost_inr"] == "0.00"
@@ -160,7 +160,7 @@ def test_worker_without_soap_configuration_returns_query_with_contract_unchanged
 
     assert result["decision"] == "query"
     assert result["payable_amount"] == Decimal("0.00")
-    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags"}
+    assert set(result) == {"decision", "payable_amount", "fields", "fraud_flags", "claim_type"}
     with worker_database() as db:
         job = db.query(ClaimJob).filter_by(claim_id="CLM_NO_SOAP").one()
         assert job.adjudication_json["status"] == "unavailable"

@@ -116,9 +116,9 @@ while the brief defines `approve` as payment in full.
 | M4 fraud and quality signals | Implemented for exact cross-claim file duplicates, near-duplicate image review candidates, impossible dates, conservative total mismatches, and cross-document name/age disagreement. Visual similarity is a review signal, not proof of fraud |
 | M5 officer workbench | Implemented; queue, claim review, multi-file upload, source previews/page links, reasoned actions, and turnaround metrics. OCR bounding-box highlights are not available |
 | M6 SOAP core adapter | Implemented and sandbox operations/session behavior discovered; live decision submission and idempotency still require client credentials and deployment-side verification |
-| M7 change request | Blocked; the portal’s exact new claim type, co-pay rule, and expected cases are not in the repository or open browser tabs |
+| M7 change request | Implemented as a date-versioned rule set effective for admissions on/after 2027-01-01; pre-cutoff claims retain the prior claim classification and network co-pay behavior |
 | M1 India residency | Partial; rollout/residency plan is documented and OCI Hyderabad is confirmed as the tenancy home region, but A1 Always Free host capacity was unavailable at deployment time. The live Render app, database, and queue remain in Oregon; do not use real claims there |
-| G1 reproducible evals | Partial; field/decision/payable metrics and queue, document, extraction, adjudication, worker, and submission-to-ready timings are recorded per claim. Worker infrastructure cost is an explicitly scoped estimate only when an hourly rate is configured; full shared-service cost allocation and a computed gold-set report remain unavailable |
+| G1 reproducible evals | Partial; extraction-only 20-claim gold-set and authored M7 rules evaluations are available. Queue, document, extraction, adjudication, worker, and submission-to-ready timings are recorded per claim. Worker infrastructure cost is an explicitly scoped estimate only when an hourly rate is configured; full shared-service cost allocation remains unavailable |
 | G2 audit trail | Implemented; automated recommendations and officer actions are recorded. Human actor now comes from the authenticated bearer credential; optional per-officer keys are configurable with `OFFICER_API_KEYS_JSON` |
 
 ## Environment configuration
@@ -136,16 +136,33 @@ Copy `.env.example` to `.env` for local development and replace placeholders usi
 - `GET /api/session` returns the authenticated actor ID. `WORKBENCH_API_KEY` identifies the administrator; optional `OFFICER_API_KEYS_JSON` maps named officer IDs to individual bearer keys. The action endpoint ignores any client-supplied actor value and audits the authenticated identity.
 - `INFRASTRUCTURE_COST_INR_PER_HOUR` enables an explicitly scoped worker elapsed-time estimate. It excludes idle capacity and shared API/database/queue/storage/network expenses, so it is not a full cost-per-claim figure.
 
+### M7 Starr Health policy-year changes
+
+- Rule version is selected by **admission date**: claims admitted before 2027-01-01 retain existing claim type and co-pay rules; the new version applies on and after that date. Existing queued claims are not bulk-updated or re-adjudicated, so they continue with the date-appropriate rules when processed or reviewed.
+- Starting 2027-01-01, a claim is classified as `daycare` when the discharge summary contains “day care”/“day-care” or admission and discharge are on the same calendar date. Day-care bypasses room-rent caps and their proportionate deductions only; clause 5.1 non-payables, waiting periods, cataract sub-limits, and applicable age co-pay remain active. Claim type appears in the workbench and decision reason.
+- Starting 2027-01-01, a non-network hospital adds 15 percentage points after other bill adjustments. This stacks with age-based co-pay but is capped at 30% total. The evaluator hook still takes the existing `network` boolean and adds only `claim_type` to its result. Workbench uploads can set known network status; unknown status can be confirmed once by an officer with an audited reason and the claim is reprocessed before any officer/core decision.
+- Re-run the authored rule cases with `& '.\.venv\Scripts\python.exe' scripts\evaluate_m7_rules.py`. The five synthetic cases cover same-day and explicit day-care, non-network, Senior stacking/cap, and both changes together. This suite is deterministic rules coverage, not extraction accuracy or production adjudication validation.
+
+| M7 rule-eval metric | Before (2026 rule version) | After (2027 rule version) |
+|---|---:|---:|
+| Authored cases | 5 | 5 |
+| Expected payable matches | — | **5/5** |
+| Expected type / decision / payable matches | — | **5/5** |
+| Claim types | 5 inpatient, 0 day-care | 2 inpatient, 3 day-care |
+| Payable total / mean | ₹128,800 / ₹25,760 | ₹163,500 / ₹32,700 |
+
+The before/after comparison uses the same five inputs, shifting admission dates to 2026 for the prior-version control and using 2027 dates plus supplied network values for the revised run. It is not a comparison of the unrelated extraction-only gold-set accuracy metric. Per-case results are in [evals/m7_rule_evaluation.md](evals/m7_rule_evaluation.md); inputs are in [evals/m7_rule_cases.json](evals/m7_rule_cases.json).
+
 Automated recommendation events are recorded with the rule/policy outcome, then human actions are appended separately. Named bearer keys establish an authenticated actor but do not replace client SSO or role-based authorization. Put the service behind client SSO, TLS, rate limits and auditable identity before real health data is used. The required `POST /api/eval/claims`, `status_url`, and GET result contract are unchanged.
 
 ## Test and evaluation status
 
-Run all tests with the command in Setup/Reproduce Discovery. The latest measured 20-claim extraction baseline is in `evals/gold_set_predictions.md`: 20/20 predictions, zero processing errors, 35% decision accuracy, payable MAE ₹37,633.35. This evaluator runs extraction without live SOAP policy context and is not validation of the policy adjudicator. These numbers are diagnostic and not production performance claims.
+Run all tests with the command in Setup/Reproduce Discovery. Latest full extraction-only evaluation: **20/20** predictions, **0** processing errors, **35%** decision accuracy (7/20), payable MAE **₹37,633.35**; field F1: patient name **0.9500**, admission date **0.8000**, discharge date **0.9500**, diagnosis **0.7000**, total billed **0.8571**. It does not use SOAP policy context and is not validation of policy adjudication. M7-specific before/after results are reported separately above. These numbers are diagnostic and not production performance claims.
 
 ## AI usage log
 
 - AI coding assistance was used to inspect the repository, implement workbench/API changes, draft regression tests, and update architecture and setup documentation.
-- Verification performed: the full pytest suite passed **46 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
+- Verification performed: the latest full pytest run passed **57 tests** with three deprecation warnings (see [`docs/e2e_test_coverage.md`](docs/e2e_test_coverage.md) for scenarios and the run record). A real browser run, sandbox/deployment, and clean-checkout smoke test remain outstanding.
 
 ## Metrics
 

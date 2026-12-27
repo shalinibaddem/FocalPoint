@@ -29,6 +29,7 @@ def init_db() -> None:
         "progress_stage": "VARCHAR(64) NOT NULL DEFAULT 'queued'",
         "progress_percent": "INTEGER NOT NULL DEFAULT 0",
         "progress_message": "TEXT",
+        "network": "BOOLEAN",
     }
     with engine.begin() as connection:
         for name, sql_type in additions.items():

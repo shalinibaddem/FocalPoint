@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, DateTime, Integer, String, Text
+from sqlalchemy import Boolean, JSON, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from backend.app.database import Base
@@ -12,6 +12,7 @@ class ClaimJob(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     claim_id: Mapped[str] = mapped_column(String(128), unique=True, index=True)
     policy_number: Mapped[str] = mapped_column(String(128))
+    network: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
     status: Mapped[str] = mapped_column(String(32), default="queued")
     result_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     extraction_json: Mapped[dict | None] = mapped_column(JSON, nullable=True)

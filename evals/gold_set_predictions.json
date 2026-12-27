@@ -12,21 +12,21 @@
     "field_metrics": {
       "patient_name": {
         "support": 20,
-        "true_positive": 8,
-        "false_positive": 3,
-        "false_negative": 12,
-        "precision": 0.7273,
-        "recall": 0.4,
-        "f1": 0.5161
+        "true_positive": 19,
+        "false_positive": 1,
+        "false_negative": 1,
+        "precision": 0.95,
+        "recall": 0.95,
+        "f1": 0.95
       },
       "admission_date": {
         "support": 20,
-        "true_positive": 17,
-        "false_positive": 3,
-        "false_negative": 3,
-        "precision": 0.85,
-        "recall": 0.85,
-        "f1": 0.85
+        "true_positive": 16,
+        "false_positive": 4,
+        "false_negative": 4,
+        "precision": 0.8,
+        "recall": 0.8,
+        "f1": 0.8
       },
       "discharge_date": {
         "support": 20,
@@ -39,12 +39,12 @@
       },
       "diagnosis": {
         "support": 20,
-        "true_positive": 13,
-        "false_positive": 7,
-        "false_negative": 7,
-        "precision": 0.65,
-        "recall": 0.65,
-        "f1": 0.65
+        "true_positive": 14,
+        "false_positive": 6,
+        "false_negative": 6,
+        "precision": 0.7,
+        "recall": 0.7,
+        "f1": 0.7
       },
       "total_billed": {
         "support": 20,
@@ -123,8 +123,8 @@
       "fields": {
         "patient_name": {
           "gold": "Dinesh Naidu",
-          "predicted": "",
-          "match": false
+          "predicted": "Dinesh Naidu",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-02",
@@ -164,8 +164,8 @@
       "fields": {
         "patient_name": {
           "gold": "Venkat Pillai",
-          "predicted": "",
-          "match": false
+          "predicted": "Venkat Pillai",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-11-21",
@@ -246,8 +246,8 @@
       "fields": {
         "patient_name": {
           "gold": "Mohan Joshi",
-          "predicted": "",
-          "match": false
+          "predicted": "Mohan Joshi",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-04",
@@ -287,8 +287,8 @@
       "fields": {
         "patient_name": {
           "gold": "Anita Iyer",
-          "predicted": "Anita Lyer",
-          "match": false
+          "predicted": "Anita Iyer",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-11-05",
@@ -328,7 +328,7 @@
       "fields": {
         "patient_name": {
           "gold": "Naveen Iyer",
-          "predicted": "Naveen Lyer",
+          "predicted": "Naveen lyer",
           "match": false
         },
         "admission_date": {
@@ -369,8 +369,8 @@
       "fields": {
         "patient_name": {
           "gold": "Arvind Rao",
-          "predicted": "",
-          "match": false
+          "predicted": "Arvind Rao",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-11-17",
@@ -410,8 +410,8 @@
       "fields": {
         "patient_name": {
           "gold": "Arvind Chauhan",
-          "predicted": "Arvind Chavhan",
-          "match": false
+          "predicted": "Arvind Chauhan",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-22",
@@ -451,8 +451,8 @@
       "fields": {
         "patient_name": {
           "gold": "Anita Das",
-          "predicted": "",
-          "match": false
+          "predicted": "Anita Das",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-14",
@@ -492,8 +492,8 @@
       "fields": {
         "patient_name": {
           "gold": "Shobha Kulkarni",
-          "predicted": "",
-          "match": false
+          "predicted": "Shobha Kulkarni",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-25",
@@ -533,8 +533,8 @@
       "fields": {
         "patient_name": {
           "gold": "Prakash Bhatt",
-          "predicted": "",
-          "match": false
+          "predicted": "Prakash Bhatt",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-08",
@@ -548,7 +548,7 @@
         },
         "diagnosis": {
           "gold": "Cataract",
-          "predicted": "Phacoemulsificationwith iOL",
+          "predicted": "PhacoemulsificationwithioL",
           "match": false
         },
         "total_billed": {
@@ -630,8 +630,8 @@
         },
         "diagnosis": {
           "gold": "Pneumonia",
-          "predicted": "Pneumonia (j18 9)",
-          "match": false
+          "predicted": "Pneumonia",
+          "match": true
         },
         "total_billed": {
           "gold": 70500,
@@ -661,8 +661,8 @@
         },
         "admission_date": {
           "gold": "2026-11-24",
-          "predicted": "2026-11-24",
-          "match": true
+          "predicted": "2026-11-28",
+          "match": false
         },
         "discharge_date": {
           "gold": "2026-11-28",
@@ -697,8 +697,8 @@
       "fields": {
         "patient_name": {
           "gold": "Anita Bhatt",
-          "predicted": "",
-          "match": false
+          "predicted": "Anita Bhatt",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-10-16",
@@ -861,8 +861,8 @@
       "fields": {
         "patient_name": {
           "gold": "Naveen Das",
-          "predicted": "",
-          "match": false
+          "predicted": "Naveen Das",
+          "match": true
         },
         "admission_date": {
           "gold": "2026-11-02",

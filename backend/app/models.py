@@ -11,7 +11,7 @@ class ClaimDocument(BaseModel):
     claim_id: str = Field(min_length=1)
     policy_number: str = Field(min_length=1)
     files: list[str]
-    network: bool = False
+    network: bool | None = None
 
 
 class ExtractedFields(BaseModel):
@@ -68,6 +68,7 @@ class ClaimResult(BaseModel):
     payable_amount: Decimal
     fields: ExtractedFields
     fraud_flags: list[str]
+    claim_type: Literal["inpatient", "daycare"] = "inpatient"
 
 
 class ClaimStatusResponse(BaseModel):
@@ -111,3 +112,8 @@ class OfficerActionRequest(BaseModel):
     # Retained for backwards compatibility. The API ignores this value and
     # records the authenticated actor resolved from the bearer credential.
     performed_by: str | None = Field(default=None, max_length=128)
+
+
+class NetworkStatusUpdate(BaseModel):
+    network: bool
+    reason: str = Field(min_length=3, max_length=2000)
