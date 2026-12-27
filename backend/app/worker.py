@@ -10,7 +10,7 @@ import httpx
 from sqlalchemy.exc import OperationalError
 
 from backend.app.celery_app import celery_app
-from backend.app.adjudication import adjudicate_claim
+from backend.app.adjudication import adjudicate_claim, classify_claim_type
 from backend.app.database import SessionLocal
 from backend.app.db_models import AuditEvent, ClaimJob, StoredDocument
 from backend.app.image_hash import difference_hash, hash_distance
@@ -35,7 +35,7 @@ def _is_transient_error(exc: Exception) -> bool:
 
 
 @celery_app.task(bind=True, max_retries=3)
-def process_claim_job(self, claim_id: str, policy_number: str, files: list[str]) -> dict:
+def process_claim_job(self, claim_id: str, policy_number: str, files: list[str], network: bool | None = None) -> dict:
     """Persist claim files, OCR/render documents, extract fields and persist the result."""
     task_started = time.perf_counter()
     db = SessionLocal()
@@ -43,6 +43,9 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
     try:
         job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one()
         submitted_at = job.created_at
+        if network is not None:
+            job.network = network
+        effective_network = job.network
         job.status = "processing"
         job.retry_count = self.request.retries + 1
         job.error = None
@@ -125,6 +128,8 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
         extraction = result.pop("extraction", {"pages": [], "fields": [], "line_items": []})
         fraud_evidence = result.pop("fraud_evidence", [])
         page_texts = result.pop("_page_texts", [])
+        discharge_summary_texts = [page.get("text", "") for page in extraction.get("pages", [])
+                                   if page.get("document_type") == "discharge"]
         extraction_seconds = time.perf_counter() - extraction_started
         adjudication_started = time.perf_counter()
         settings = get_settings()
@@ -140,20 +145,26 @@ def process_claim_job(self, claim_id: str, policy_number: str, files: list[str])
                 fields=result["fields"],
                 line_items=extraction["line_items"],
                 page_texts=page_texts,
+                network=effective_network,
+                discharge_summary_texts=discharge_summary_texts,
             )
             adjudication["fraud_evidence"] = fraud_evidence
             result["decision"] = adjudication["decision"]
             result["payable_amount"] = adjudication["payable_amount"]
+            result["claim_type"] = adjudication.get("claim_type", classify_claim_type(result["fields"], discharge_summary_texts))
         else:
             adjudication = {
                 "status": "unavailable",
                 "policy_id": None,
                 "review_reasons": ["SOAP policy lookup is not configured; no policy decision was made"],
+                "claim_type": classify_claim_type(result["fields"], discharge_summary_texts),
+                "decision_reason": "No policy recommendation: SOAP policy lookup is unavailable.",
                 "line_items": [],
                 "fraud_evidence": fraud_evidence,
             }
             result["decision"] = "query"
             result["payable_amount"] = Decimal("0.00")
+            result["claim_type"] = adjudication["claim_type"]
         adjudication_seconds = time.perf_counter() - adjudication_started
         configured_hourly_cost = settings.infrastructure_cost_inr_per_hour.strip()
         estimated_worker_cost: str | None = None

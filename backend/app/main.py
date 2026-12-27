@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import hmac
 from statistics import mean
 
 from backend.app.config import get_settings
+from backend.app.adjudication import RULES_EFFECTIVE_DATE
 from backend.app.database import SessionLocal, init_db
 from backend.app.db_models import AuditEvent, ClaimJob, StoredDocument
 from backend.app.image_hash import difference_hash
@@ -20,6 +22,7 @@ from backend.app.models import (
     EvalSubmitResponse,
     HealthResponse,
     OfficerActionRequest,
+    NetworkStatusUpdate,
     ReadinessResponse,
 )
 from backend.app.worker import process_claim_job
@@ -112,10 +115,11 @@ def submit_eval_claim(payload: ClaimDocument) -> dict:
     try:
         job = db.query(ClaimJob).filter(ClaimJob.claim_id == payload.claim_id).one_or_none()
         if job is None:
-            job = ClaimJob(claim_id=payload.claim_id, policy_number=payload.policy_number, status="queued")
+            job = ClaimJob(claim_id=payload.claim_id, policy_number=payload.policy_number, status="queued", network=payload.network)
             db.add(job)
         else:
             job.policy_number = payload.policy_number
+            job.network = payload.network
             job.status = "queued"
             job.result_json = None
             job.extraction_json = None
@@ -131,7 +135,7 @@ def submit_eval_claim(payload: ClaimDocument) -> dict:
         db.close()
 
     try:
-        process_claim_job.delay(payload.claim_id, payload.policy_number, payload.files)
+        process_claim_job.delay(payload.claim_id, payload.policy_number, payload.files, payload.network)
     except Exception as exc:
         db = SessionLocal()
         try:
@@ -154,10 +158,14 @@ async def upload_claim(
     claim_id: str = Form(min_length=1, max_length=128),
     policy_number: str = Form(min_length=1, max_length=128),
     files: list[UploadFile] = File(min_length=1),
+    network: str = Form(default="unknown"),
 ) -> dict:
     """Accept officer uploads and enqueue the same async pipeline as eval claims."""
     if len(files) > 20:
         raise HTTPException(status_code=413, detail="Upload up to 20 documents per claim")
+    if network not in {"unknown", "true", "false"}:
+        raise HTTPException(status_code=422, detail="network must be true, false, or unknown")
+    network_value = None if network == "unknown" else network == "true"
 
     allowed_extensions = {".pdf", ".jpg", ".jpeg", ".png"}
     storage_root = Path(get_settings().storage_root).resolve()
@@ -209,6 +217,7 @@ async def upload_claim(
             progress_stage="queued",
             progress_percent=0,
             progress_message="Waiting to process uploaded documents",
+            network=network_value,
         ))
         db.commit()
     except Exception:
@@ -220,7 +229,7 @@ async def upload_claim(
         db.close()
 
     try:
-        process_claim_job.delay(claim_id, policy_number, source_paths)
+        process_claim_job.delay(claim_id, policy_number, source_paths, network_value)
     except Exception as exc:
         db = SessionLocal()
         try:
@@ -283,6 +292,7 @@ def list_claims(limit: int = 50, status_filter: str | None = None) -> list[dict]
             "claim_id": job.claim_id,
             "policy_number": job.policy_number,
             "status": job.status,
+            "network": job.network,
             "result": job.result_json,
             "progress": {
                 "stage": job.progress_stage,
@@ -308,6 +318,7 @@ def claim_detail(claim_id: str) -> dict:
             "claim_id": job.claim_id,
             "policy_number": job.policy_number,
             "status": job.status,
+            "network": job.network,
             "result": job.result_json,
             "extraction": job.extraction_json,
             "adjudication": job.adjudication_json,
@@ -333,6 +344,60 @@ def claim_detail(claim_id: str) -> dict:
         db.close()
 
 
+@app.patch("/api/claims/{claim_id}/network")
+def update_claim_network(claim_id: str, payload: NetworkStatusUpdate,
+                         actor: str = Depends(require_workbench_auth)) -> dict:
+    db = SessionLocal()
+    try:
+        job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).with_for_update().one_or_none()
+        if job is None:
+            raise HTTPException(status_code=404, detail="Claim not found")
+        retrying_failed_confirmation = (
+            job.network is not None
+            and job.status == "failed"
+            and not job.officer_action_json
+            and not job.soap_submission_json
+        )
+        if (job.network is not None and not retrying_failed_confirmation) or job.status not in {"ready", "failed"} or job.officer_action_json or job.soap_submission_json:
+            raise HTTPException(status_code=409, detail="Network status can only be set once before an officer or core action")
+        if retrying_failed_confirmation and payload.network != job.network:
+            raise HTTPException(status_code=409, detail="A failed network reprocessing retry must use the previously confirmed status")
+        documents = db.query(StoredDocument).filter(StoredDocument.claim_id == claim_id).all()
+        if not documents:
+            raise HTTPException(status_code=409, detail="Claim has no stored documents to reprocess")
+        paths = [document.stored_path for document in documents]
+        policy_number = job.policy_number
+        job.network = payload.network
+        job.status = "queued"
+        job.result_json = None
+        job.adjudication_json = None
+        job.error = None
+        job.progress_stage = "queued"
+        job.progress_percent = 0
+        job.progress_message = "Reprocessing with confirmed hospital network status"
+        db.add(AuditEvent(claim_id=claim_id,
+                  action="network_status_reprocess_retry" if retrying_failed_confirmation else "network_status_set",
+                  previous_value={"network": job.network if retrying_failed_confirmation else None},
+                          new_value={"network": payload.network}, reason=payload.reason, performed_by=actor))
+        db.commit()
+    finally:
+        db.close()
+    try:
+        process_claim_job.delay(claim_id, policy_number, paths, payload.network)
+    except Exception as exc:
+        db = SessionLocal()
+        try:
+            job = db.query(ClaimJob).filter(ClaimJob.claim_id == claim_id).one()
+            job.status = "failed"
+            job.error = f"Queue dispatch failed: {type(exc).__name__}"
+            job.progress_stage = "queue_failed"
+            db.commit()
+        finally:
+            db.close()
+        raise HTTPException(status_code=503, detail="Claim processing queue unavailable") from exc
+    return {"claim_id": claim_id, "status": "queued", "network": payload.network}
+
+
 @app.post("/api/claims/{claim_id}/actions")
 def record_officer_action(
     claim_id: str,
@@ -348,6 +413,16 @@ def record_officer_action(
             raise HTTPException(status_code=409, detail="Claim must be ready before an officer action")
 
         recommended = job.result_json
+        admission_raw = (recommended.get("fields") or {}).get("admission_date")
+        try:
+            admission = date.fromisoformat(admission_raw) if admission_raw else None
+        except (TypeError, ValueError):
+            admission = None
+        if admission is not None and admission >= RULES_EFFECTIVE_DATE and job.network is None:
+            raise HTTPException(
+                status_code=409,
+                detail="Confirm hospital network status and wait for claim reprocessing before an officer action",
+            )
         if payload.action == "override":
             if payload.decision is None or payload.payable_amount is None:
                 raise HTTPException(status_code=422, detail="Override requires decision and payable_amount")

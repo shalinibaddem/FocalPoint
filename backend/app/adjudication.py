@@ -10,6 +10,9 @@ from typing import Any
 
 
 CENT = Decimal("0.01")
+RULES_EFFECTIVE_DATE = date(2027, 1, 1)
+RULES_VERSION = "starr-2027-01-01"
+LEGACY_RULES_VERSION = "starr-pre-2027"
 ROOT = Path(__file__).resolve().parents[2]
 POLICY_DISCOVERY_PATH = ROOT / "evals" / "policy_discovery.json"
 
@@ -65,8 +68,17 @@ def _iso_date(raw: str | None) -> date | None:
         return None
     try:
         return date.fromisoformat(raw)
-    except ValueError:
+    except (TypeError, ValueError):
         return None
+
+
+def classify_claim_type(fields: dict[str, Any], discharge_summary_texts: list[str] | None = None) -> str:
+    admission = _iso_date(fields.get("admission_date"))
+    discharge = _iso_date(fields.get("discharge_date"))
+    if admission is None or admission < RULES_EFFECTIVE_DATE:
+        return "inpatient"
+    text = "\n".join(discharge_summary_texts or []).lower()
+    return "daycare" if re.search(r"\bday[- ]care\b", text) or (discharge is not None and admission == discharge) else "inpatient"
 
 
 def _add_months(value: date, months: int) -> date:
@@ -123,6 +135,8 @@ def adjudicate_claim(
     fields: dict[str, Any],
     line_items: list[dict[str, Any]],
     page_texts: list[str],
+    network: bool | None = None,
+    discharge_summary_texts: list[str] | None = None,
 ) -> dict[str, Any]:
     """Apply discovered policy rules with explicit citations and conservative review gates."""
     plan_name = str(getattr(policy_context, "plan", ""))
@@ -142,6 +156,9 @@ def adjudicate_claim(
     review_reasons: list[str] = []
     admission = _iso_date(fields.get("admission_date"))
     discharge = _iso_date(fields.get("discharge_date"))
+    new_policy_year = admission is not None and admission >= RULES_EFFECTIVE_DATE
+    rule_version = RULES_VERSION if new_policy_year else LEGACY_RULES_VERSION
+    claim_type = classify_claim_type(fields, discharge_summary_texts)
     start_date = _iso_date(getattr(policy_context, "first_policy_start_date", None))
     diagnosis = fields.get("diagnosis")
     full_text = "\n".join(page_texts).lower()
@@ -220,7 +237,7 @@ def adjudicate_claim(
     room_indices = [i for i, line in enumerate(lines) if _category(line["description"]) == "room"]
     room_total = sum((lines[i]["allowed_amount"] for i in room_indices), Decimal("0"))
     room_days = (discharge - admission).days + 1 if admission and discharge and discharge >= admission else None
-    if room_total and room_days:
+    if room_total and room_days and claim_type != "daycare":
         room_text = " ".join(page_texts).lower()
         is_icu = bool(re.search(r"\b(icu|intensive care)\b", room_text))
         room_limit_raw = rules["room_rent_icu_limit"] if is_icu else rules["room_rent_normal_limit"]
@@ -243,7 +260,7 @@ def adjudicate_claim(
                 if _category(line["description"]) in proportional_categories:
                     apply_line(index, line["allowed_amount"] * room_ratio,
                                f"Proportionately reduced by room-cap ratio {room_ratio.quantize(Decimal('0.0001'))}.", "4.2")
-    elif room_total:
+    elif room_total and claim_type != "daycare":
         review_reasons.append("Room charges found, but hospitalization dates are insufficient to calculate a per-day room cap")
 
     if diagnosis and "cataract" in diagnosis.lower():
@@ -280,12 +297,34 @@ def adjudicate_claim(
     )
     if co_pay["percentage"] and co_pay["applies_when"] != "every admissible claim" and age is None:
         review_reasons.append("Member age is unavailable to determine whether the policy co-pay applies")
-    if applies:
-        factor = (Decimal("100") - percentage) / Decimal("100")
+    age_percentage = percentage if applies else Decimal("0")
+    network_percentage = Decimal("0")
+    if new_policy_year:
+        if network is None:
+            review_reasons.append("Hospital network status is unknown; officer confirmation is required")
+        elif network is False:
+            network_percentage = Decimal("15")
+    total_copay_percentage = min(Decimal("30"), age_percentage + network_percentage)
+    copay_summary = f"total co-pay {total_copay_percentage}%"
+    if network_percentage:
+        copay_summary += f" including non-network hospital co-pay (age {age_percentage}% + non-network 15%"
+        if age_percentage + network_percentage > Decimal("30"):
+            copay_summary += "; capped at 30%"
+        copay_summary += ")"
+    if total_copay_percentage:
+        combined_factor = (Decimal("100") - total_copay_percentage) / Decimal("100")
+        if network_percentage:
+            copay_reason = (
+                f"{total_copay_percentage}% total co-payment applied after other deductions "
+                f"(age {age_percentage}% + non-network 15%"
+                + ("; capped at 30%" if age_percentage + network_percentage > Decimal("30") else "")
+                + ")."
+            )
+        else:
+            copay_reason = f"{age_percentage}% age-based co-payment applied after other deductions."
         for index, line in enumerate(lines):
             if line["allowed_amount"] > 0:
-                apply_line(index, lines[index]["allowed_amount"] * factor,
-                           f"{percentage}% co-payment applied after other deductions.", "6.1")
+                apply_line(index, line["allowed_amount"] * combined_factor, copay_reason, "6.1")
 
     payable_amount = sum((line["allowed_amount"] for line in lines), Decimal("0"))
     total_deductions = sum((line["deduction_amount"] for line in lines), Decimal("0"))
@@ -309,6 +348,9 @@ def adjudicate_claim(
         "payable_amount": _money(payable_amount),
         "total_deductions": _money(total_deductions),
         "policy_id": policy_id,
+        "rule_version": rule_version,
+        "claim_type": claim_type,
+        "decision_reason": (f"{claim_type.title()} claim; room-rent cap and proportionate deduction {'do not apply' if claim_type == 'daycare' else 'apply under the existing policy rules'}; {copay_summary}" + ("; officer review required: " + "; ".join(review_reasons) if review_reasons else ".")),
         "review_reasons": review_reasons,
         "line_items": lines,
     }

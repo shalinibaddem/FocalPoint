@@ -1,0 +1,129 @@
+{
+  "summary": {
+    "case_count": 5,
+    "before_payable_total": "128800.00",
+    "after_payable_total": "163500.00",
+    "before_payable_mean": "25760.00",
+    "after_payable_mean": "32700.00",
+    "after_expected_payable_matches": 5,
+    "after_expected_payable_accuracy": "5/5",
+    "after_expected_rule_matches": 5,
+    "after_expected_rule_accuracy": "5/5",
+    "claim_type_counts_before": {
+      "inpatient": 5,
+      "daycare": 0
+    },
+    "claim_type_counts_after": {
+      "inpatient": 2,
+      "daycare": 3
+    }
+  },
+  "evaluation_scope": "Five synthetic, authored rule-evaluation cases. Before runs the same policy adjudicator with admission dates shifted to 2026 and the network adjustment disabled; after runs with 2027 dates and supplied network status. This is a deterministic rules regression set, not the extraction-only 20-claim gold-set metric.",
+  "cases": [
+    {
+      "case_id": "M7-01",
+      "scenario": "same-day dialysis day-care; room cap and proportionate deduction removed",
+      "before": {
+        "claim_type": "inpatient",
+        "payable_amount": "7000.00",
+        "decision": "partial"
+      },
+      "after": {
+        "claim_type": "daycare",
+        "payable_amount": "35000.00",
+        "decision": "partial"
+      },
+      "expected_after_payable": "35000.00",
+      "after_payable_match": true,
+      "expected_after_claim_type": "daycare",
+      "after_claim_type_match": true,
+      "expected_after_decision": "partial",
+      "after_decision_match": true,
+      "after_expected_rule_match": true
+    },
+    {
+      "case_id": "M7-02",
+      "scenario": "explicit day-care chemotherapy; room cap and proportionate deduction removed",
+      "before": {
+        "claim_type": "inpatient",
+        "payable_amount": "27000.00",
+        "decision": "partial"
+      },
+      "after": {
+        "claim_type": "daycare",
+        "payable_amount": "30000.00",
+        "decision": "approve"
+      },
+      "expected_after_payable": "30000.00",
+      "after_payable_match": true,
+      "expected_after_claim_type": "daycare",
+      "after_claim_type_match": true,
+      "expected_after_decision": "approve",
+      "after_decision_match": true,
+      "after_expected_rule_match": true
+    },
+    {
+      "case_id": "M7-03",
+      "scenario": "non-network hospital co-pay",
+      "before": {
+        "claim_type": "inpatient",
+        "payable_amount": "50000.00",
+        "decision": "approve"
+      },
+      "after": {
+        "claim_type": "inpatient",
+        "payable_amount": "42500.00",
+        "decision": "partial"
+      },
+      "expected_after_payable": "42500.00",
+      "after_payable_match": true,
+      "expected_after_claim_type": "inpatient",
+      "after_claim_type_match": true,
+      "expected_after_decision": "partial",
+      "after_decision_match": true,
+      "after_expected_rule_match": true
+    },
+    {
+      "case_id": "M7-04",
+      "scenario": "Senior 20% plus non-network 15%, combined cap at 30%",
+      "before": {
+        "claim_type": "inpatient",
+        "payable_amount": "40000.00",
+        "decision": "partial"
+      },
+      "after": {
+        "claim_type": "inpatient",
+        "payable_amount": "35000.00",
+        "decision": "partial"
+      },
+      "expected_after_payable": "35000.00",
+      "after_payable_match": true,
+      "expected_after_claim_type": "inpatient",
+      "after_claim_type_match": true,
+      "expected_after_decision": "partial",
+      "after_decision_match": true,
+      "after_expected_rule_match": true
+    },
+    {
+      "case_id": "M7-05",
+      "scenario": "same-day day-care plus Senior non-network co-pay",
+      "before": {
+        "claim_type": "inpatient",
+        "payable_amount": "4800.00",
+        "decision": "partial"
+      },
+      "after": {
+        "claim_type": "daycare",
+        "payable_amount": "21000.00",
+        "decision": "partial"
+      },
+      "expected_after_payable": "21000.00",
+      "after_payable_match": true,
+      "expected_after_claim_type": "daycare",
+      "after_claim_type_match": true,
+      "expected_after_decision": "partial",
+      "after_decision_match": true,
+      "after_expected_rule_match": true
+    }
+  ]
+}

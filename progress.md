@@ -224,3 +224,14 @@ The original Day 3 handoff items have been addressed except for fraud-label eval
 - Live SOAP checks remain blocked by absent credentials; Compose workflow remains blocked by the unavailable Docker Linux daemon.
 - Public GitHub visibility, production India-region deployment, client TLS/SSO, secrets management, backup/retention and incognito checks remain unverified without the target environment and access. OCI Hyderabad is confirmed as the Always Free home region, but A1 host capacity was unavailable for both 2 OCPU/12 GB and 1 OCPU/6 GB attempts; see `docs/oci-deployment.md`.
 - Fraud precision/recall still needs independently labeled fraud examples.
+
+## 2026-12-27 — Starr Health M7 Change Request
+
+- Implemented admission-date rule versioning effective 2027-01-01. Pre-cutoff admissions retain inpatient classification for same-day care and do not receive the new non-network co-pay.
+- Added post-cutoff day-care classification from same-calendar-date admission/discharge or a discharge-summary “day care”/“day-care” marker. Day-care bypasses room caps and proportionate deduction only; all named existing rules remain active.
+- Added a 15% non-network co-pay after other deductions, stacked with age co-pay and capped at 30%. Missing network status routes post-cutoff claims to officer review.
+- Workbench upload accepts known/unknown hospital network status; an officer can confirm unknown status with an audit reason and the claim is reprocessed before any officer/core decision. Claim type is shown in the claim detail.
+- Test-hook result now adds only `claim_type` (`inpatient` or `daycare`) to the pre-existing result fields.
+- Five synthetic policy-version evaluation cases: expected payable matched 5/5. Before-version total/mean payable ₹128,800/₹25,760; 2027-version total/mean ₹163,500/₹32,700. See `evals/m7_rule_evaluation.md`.
+- Final full test suite: 57 passed; three existing framework/dependency deprecation warnings. A refreshed 20-claim extraction-only evaluation completed: 20/20 predictions, zero errors, 35% decision accuracy, ₹37,633.35 payable MAE; field F1: patient name 0.9500, admission date 0.8000, discharge date 0.9500, diagnosis 0.7000, total billed 0.8571. This extraction metric does not validate policy adjudication.
+- Release record: `CHANGELOG.md` (shipped 2026-12-27).
